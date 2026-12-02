@@ -21,7 +21,8 @@ The **multiplication factor** is k = (neutrons in the next generation) / (neutro
 
 - **Free flights:** the distance to the next collision is exponential, sampled as `-ln(U)/Σt`.
 - **Collision type:** chosen with a second random number, using probabilities Σs/Σt, Σf/Σt and Σc/Σt.
-- **Power iteration:** after each generation, the fission sites are resampled back to a fixed population of 10,000, so the population never explodes or dies out. The first 20 generations are discarded while the spatial distribution settles. k is then averaged over the remaining 40, and its standard error is std/√40.
+- **Power iteration:** after each generation, the fission sites are resampled back to a fixed population of 10,000, so the population never explodes or dies out. The first 20 generations are discarded while the spatial distribution settles. k is then averaged over the remaining 100.
+- **Error bars (batch means):** the 100 kept generations are split into 10 blocks of 10. The standard error comes from the spread of the block averages, which stays honest even if consecutive generations are correlated.
 - **Vectorised:** all neutrons in a generation advance together with numpy. The disk is convex, so checking whether a flight's end point lies outside the disk is enough to detect leakage.
 
 The default material, per unit length, is Σs = 0.6, Σc = 0.2, Σf = 0.2 and ν = 2.5. That makes Σt = 1, so every length is measured in mean free paths.
@@ -32,33 +33,39 @@ The default material, per unit length, is Σs = 0.6, Σc = 0.2, Σf = 0.2 and ν
 
 | Check | Exact answer | Result |
 |---|---|---|
-| Infinite medium (no leakage) | k∞ = νΣf/Σa = 1.25 | 1.2472 ± 0.0015 |
+| Infinite medium (no leakage) | k∞ = νΣf/Σa = 1.25 | 1.2499 ± 0.0004 (8 seeds) |
 | Fraction of absorptions that are fissions | Σf/Σa = 0.5 | within 4σ |
 | Fission switched off: distance travelled before absorption | Exponential with rate Σa (the decay law) | KS test passes |
+| Error estimate on a correlated test series | True variance of the mean | batch means 0.91×, old std/√n 0.53× |
 | Finite disk | k below k∞ | yes |
 
 ## Results
 
 | | Critical radius (mean free paths) |
 |---|---|
-| Monte Carlo | **4.48 ± 0.02** |
+| Monte Carlo | **4.47 ± 0.01** |
 | Diffusion theory, flux zero at the edge (R_c = 2.405/B) | 5.38 |
-| Diffusion theory, flux zero at R + d, with fitted d = 0.92 | 4.46 |
+| Diffusion theory, flux zero at R + d, with fitted d = 0.87 | 4.51 |
 
 **Why plain diffusion theory is off.** It underestimates k at every radius, and the gap closes as the disk grows. It sets the neutron flux to zero exactly at the edge, which overstates leakage. The real flux reaches zero a short *extrapolation distance* d beyond the edge.
 
-**Measuring d.** `fit_extrapolation.py` fits d to the Monte Carlo k values by weighted least squares. Fitting radii R ≥ 5 gives **d = 0.92 ± 0.03 mean free paths**. Fitting all radii or only R ≥ 8 gives 0.80–0.88, which is consistent. With that d, diffusion theory matches Monte Carlo to within about 0.005 in k down to R ≈ 3. At R = 2 it overshoots by 0.011, about 5σ. Diffusion assumes the neutrons have spread out evenly, and a disk only 2 mean free paths across is too small for that.
+**Measuring d.** `fit_extrapolation.py` fits d to the Monte Carlo k values by weighted least squares. Fitting radii R ≥ 5 gives **d = 0.87 ± 0.02 mean free paths**. Fitting all radii or only R ≥ 8 gives 0.78–0.88. With that one fitted number, diffusion theory matches Monte Carlo to within about 0.004 in k over the whole range R = 2–20. The residuals show a slight trend (small disks a little above the fit, R = 8–12 a little below), so d is not perfectly constant, but the effect is small.
+
+*Correction:* an earlier version said diffusion theory overshoots at R = 2 by 5σ. That ignored the uncertainty in the fitted d, which the prediction at R = 2 is very sensitive to. Including it, the old discrepancy was only about 2σ, and with the improved error bars it is now within 1σ.
 
 ![extrapolation fit](results/extrapolation_fit.png)
 
-**How k settles.** `generations.py` runs 200 generations at R = 5 from two very different starting points: every neutron at the centre, or neutrons spread uniformly. Both settle within about 5–10 generations and agree afterwards (1.0341 vs 1.0345). Discarding 20 generations is therefore a safe margin. Consecutive generations are mildly correlated (lag-1 correlation 0.19). A batch-means estimate of the error is up to about 25% larger than the simple std/√n, so the error bars quoted here are slightly optimistic.
+**How k settles.** `generations.py` runs 200 generations at R = 5 from two very different starting points: every neutron at the centre, or neutrons spread uniformly. Both settle within about 5–10 generations and agree afterwards (1.0341 vs 1.0345). Discarding 20 generations is therefore a safe margin. Measured precisely over 200 independent runs, consecutive generations are only weakly correlated (lag-1 correlation 0.03, nothing at longer lags). The 0.19 that `generations.py` prints for a single 180-generation run is mostly noise.
 
 ![k per generation](results/k_per_generation.png)
 
 **How the error shrinks with the number of neutrons.** `error_vs_n.py` runs 20 independent simulations at R = 5 for each population size N from 500 to 50,000. The spread of their k values is the true error of a single run.
-- On a log-log plot the spread falls with slope **−0.43 ± 0.04**. Monte Carlo theory predicts −0.5 (error ∝ 1/√N). That is within 2σ, and a pure 1/√N curve fits with χ²/dof = 1.3. In practice, 4× more neutrons halves the error.
-- The error each run reports for itself is 10–30% too small at N ≥ 5,000. The simple std/√n ignores the correlation between generations, and this matches the batch-means result above.
-- The mean k at N ≤ 2,000 is 0.0010 lower than at N ≥ 10,000, but that is only 1.3σ, so no population-size bias is detectable at this precision.
+- On a log-log plot the spread falls with slope **−0.45 ± 0.04**. Monte Carlo theory predicts −0.5 (error ∝ 1/√N), so this is consistent. In practice, 4× more neutrons halves the error.
+- **Are the reported error bars honest?** Checked with larger samples:
+  - At N = 2,000 (200 runs), the true spread is 0.00306 ± 0.00015 and the batch-means error is 0.00301. They agree, while the old std/√n was 5% low.
+  - At N = 20,000 (100 runs), the batch-means error is still about 10–13% below the true spread (1.4–1.6σ, so not proven). The autocorrelation doesn't explain it, and longer blocks don't remove it. A likely cause is a very slow drift of the neutron distribution that differs from run to run, but this is not confirmed.
+  - Treat the error bars as accurate to about 10–15% at large N.
+- No population-size bias in k is detectable at this precision.
 
 ![error vs N](results/error_vs_n.png)
 
@@ -70,10 +77,10 @@ It is an independent JavaScript version of the same physics, so it doubles as a 
 
 | Radius | JavaScript k | Python k |
 |---|---|---|
-| ∞ (exact 1.25) | 1.250 ± 0.008 | 1.247 ± 0.002 |
-| 4 | 0.971 ± 0.009 | 0.959 ± 0.002 |
-| 5 | 1.029 ± 0.003 | 1.034 ± 0.002 |
-| 8 | 1.146 ± 0.005 | 1.143 ± 0.002 |
+| ∞ (exact 1.25) | 1.250 ± 0.008 | 1.2499 ± 0.0004 |
+| 4 | 0.971 ± 0.009 | 0.960 ± 0.002 |
+| 5 | 1.029 ± 0.003 | 1.033 ± 0.002 |
+| 8 | 1.146 ± 0.005 | 1.143 ± 0.001 |
 
 With ν = 0 there is no fission, and in a very large disk the count follows N₀·e^(−Σa·v·t), which is the decay law.
 
@@ -86,10 +93,10 @@ You need Python 3.10+ with numpy, scipy, matplotlib and pytest:
 ```
 pip install numpy scipy matplotlib pytest
 python -m pytest -q        # validation, about 2 s
-python sweep_radius.py     # main result, about 2 s
+python sweep_radius.py     # main result, about 4 s
 python fit_extrapolation.py  # needs the sweep's CSV, under 1 s
 python generations.py      # about 5 s
-python error_vs_n.py       # about 25 s
+python error_vs_n.py       # about 50 s
 ```
 
 The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_vs_radius.png`. The other scripts write `results/extrapolation_fit.png`, `results/k_per_generation.png` and `results/error_vs_n.png` (+ `.csv`). Every run is seeded, so it reproduces exactly.
@@ -98,4 +105,4 @@ The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_v
 
 - The simulation is 2D ("flatland"), not a real 3D cylinder, so the numbers are not those of a real reactor. The method is the same as in real reactor codes.
 - There is one neutron energy group, and scattering is isotropic.
-- The standard error treats generations as independent. Consecutive generations are slightly correlated, so the true error is up to about 25% larger (measured in `generations.py`).
+- Error bars use batch means. They match the true run-to-run spread at N = 2,000 but may be about 10–15% low at N ≥ 10,000 (see error vs N above).
