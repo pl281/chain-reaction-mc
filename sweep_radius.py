@@ -12,15 +12,15 @@ import numpy as np
 
 from chain_mc import Material, diffusion_critical_radius, diffusion_k, k_eff
 
-RADII = [2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20]  # in mean free paths
+RADII = [2, 3, 4, 4.4, 4.5, 4.6, 5, 6, 7, 8, 10, 12, 15, 20]  # mean free paths; dense near k = 1
 OUT = Path(__file__).parent / "results"
 
 
 def main():
     mat = Material()
     rows = []
-    for i, r in enumerate(RADII):
-        k, err, _ = k_eff(r, mat, n=10_000, generations=60, skip=20, seed=100 + i)
+    for r in RADII:
+        k, err, _ = k_eff(r, mat, n=10_000, generations=60, skip=20, seed=int(100 * r))  # seeded by radius, so adding radii changes nothing else
         rows.append((r, k, err, diffusion_k(r, mat)))
         print(f"R = {r:5.1f}   k_MC = {k:.4f} +/- {err:.4f}   k_diffusion = {rows[-1][3]:.4f}")
     r, k, err, kd = map(np.array, zip(*rows))
@@ -29,7 +29,8 @@ def main():
     j = np.argmax(k > 1)
     slope = (k[j] - k[j - 1]) / (r[j] - r[j - 1])
     rc = r[j - 1] + (1 - k[j - 1]) / slope
-    rc_err = max(err[j - 1], err[j]) / slope  # shortcut: ignores interpolation (curvature) error
+    # radii 0.1 apart near k = 1, so the curvature of k(R) adds negligible bias to the straight line
+    rc_err = max(err[j - 1], err[j]) / slope
     rc_diff = diffusion_critical_radius(mat)
     print(f"\nCritical radius  Monte Carlo: {rc:.2f} +/- {rc_err:.2f}   diffusion theory: {rc_diff:.2f}")
     print(f"k_inf (exact) = {mat.k_inf}")
