@@ -6,6 +6,29 @@ How big must a disk of fuel be before a neutron chain reaction sustains itself? 
 
 ![k vs radius](results/k_vs_radius.png)
 
+## Project topic
+
+**Topic:** the criticality of a neutron chain reaction, computed with Monte Carlo neutron transport. This is a final project for a computational methods course.
+
+**The question.** A lump of fissile fuel holds a balance. Each fission releases new neutrons that can cause more fissions. Neutrons near the surface, though, can escape before they do. A small lump leaks too many and the reaction dies out. A large one keeps enough inside that each generation is bigger than the last. Somewhere in between is the **critical size**. The project finds that size for a disk of fuel and explains why it comes out where it does.
+
+**Where the idea came from.** It started from a popular animation of a circular chamber, where one ball splits into more balls, generation after generation, until the chamber fills. That is a chain reaction drawn as a picture. This project puts real physics behind the picture: random flight distances, three possible collision outcomes, and leakage through the edge.
+
+**Why it needs a computer.** Each neutron follows a random path: how far it flies, which way it turns, and what happens when it hits a nucleus. Leakage depends on the whole shape of those paths, so there is no exact formula for k in a finite disk. Monte Carlo simulation follows many individual neutrons and averages them. Its result can then be judged against:
+- **exact answers** where they exist: no leakage, fission fractions, and radioactive-decay-like survival with fission turned off;
+- **one-group diffusion theory**, the standard pencil-and-paper approximation. Its failure near the edge is part of what the project measures.
+
+**Scope and simplifications.**
+- The problem is 2D ("flatland"). Neutrons move in a plane, so a disk plays the role of a sphere, and Bessel function J₀ takes the place of the sphere's sin(x)/x.
+- There is one neutron energy group, with made-up cross sections chosen so that lengths are in mean free paths. The method is real, but the material isn't any specific fuel.
+- Time is not modelled. The project computes k, the growth per generation, not how a reactor's power changes from second to second.
+
+**What the project delivers.**
+- The critical radius from simulation, with honest error bars.
+- The diffusion-theory comparison, including a fitted extrapolation distance.
+- Checks of how the simulation settles and how its error scales with the number of neutrons.
+- An interactive browser animation of the chain reaction.
+
 ## The physics
 
 A neutron flies a random distance through the fuel, then hits a nucleus. Three things can happen:
