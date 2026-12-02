@@ -77,12 +77,24 @@ def transport(sites, radius, mat, rng):
     return fate, path, births
 
 
-def k_eff(radius, mat=Material(), n=10_000, generations=60, skip=20, seed=0, centre=False):
+def batch_means_error(x, batch):
+    """Standard error of the mean of a correlated series.
+
+    Averages consecutive blocks of `batch` values; block averages are nearly independent
+    when `batch` is much longer than the correlation, so their spread gives an honest error.
+    """
+    m = len(x) // batch
+    means = np.asarray(x)[: m * batch].reshape(m, batch).mean(axis=1)
+    return means.std(ddof=1) / np.sqrt(m)
+
+
+def k_eff(radius, mat=Material(), n=10_000, generations=120, skip=20, seed=0, centre=False, batch=10):
     """Generation-by-generation (power iteration) estimate of k.
 
     Each generation is resampled back to n neutrons, so the population never explodes.
     The first `skip` generations are discarded while the neutron distribution settles.
     Neutrons start spread uniformly over the disk, or all at the centre if `centre`.
+    The error uses batch means, because consecutive generations are correlated.
     Returns (k_mean, k_stderr, k_per_generation).
     """
     rng = np.random.default_rng(seed)
@@ -96,9 +108,7 @@ def k_eff(radius, mat=Material(), n=10_000, generations=60, skip=20, seed=0, cen
             return 0.0, 0.0, ks[: g + 1]
         sites = births[rng.integers(len(births), size=n)]
     active = ks[skip:]
-    # shortcut: treats generations as independent, which slightly understates the error;
-    # switch to batch means if the error bars decide a result
-    return active.mean(), active.std(ddof=1) / np.sqrt(active.size), ks
+    return active.mean(), batch_means_error(active, batch), ks
 
 
 def diffusion_k(radius, mat=Material(), d=0.0):

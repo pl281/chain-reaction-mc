@@ -10,17 +10,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from chain_mc import Material, k_eff
+from chain_mc import Material, batch_means_error, k_eff
 
 R, N, GENS, SKIP = 5.0, 10_000, 200, 20
 OUT = Path(__file__).parent / "results"
-
-
-def batch_means_error(x, batch):
-    """Standard error from the means of consecutive batches, which absorbs short-range correlation."""
-    m = len(x) // batch
-    means = x[: m * batch].reshape(m, batch).mean(axis=1)
-    return means.std(ddof=1) / np.sqrt(m)
 
 
 def main():

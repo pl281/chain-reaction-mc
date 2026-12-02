@@ -2,14 +2,14 @@
 import numpy as np
 from scipy import stats
 
-from chain_mc import FISSION, Material, diffusion_critical_radius, diffusion_k, k_eff, transport
+from chain_mc import FISSION, Material, batch_means_error, diffusion_critical_radius, diffusion_k, k_eff, transport
 
 MAT = Material()
 
 
 def test_k_inf_matches_exact():
     # No leakage, so k must equal nu * sigma_f / sigma_a = 1.25
-    k, err, _ = k_eff(np.inf, MAT, n=20_000, generations=30, skip=5, seed=1)
+    k, err, _ = k_eff(np.inf, MAT, n=10_000, seed=1)
     assert abs(k - MAT.k_inf) < 4 * err, (k, err)
 
 
@@ -30,8 +30,22 @@ def test_no_fission_survival_is_exponential_decay():
 
 
 def test_finite_disk_is_below_k_inf():
-    k, err, _ = k_eff(3.0, MAT, n=5_000, generations=30, skip=10, seed=4)
+    k, err, _ = k_eff(3.0, MAT, n=5_000, seed=4)
     assert k + 4 * err < MAT.k_inf
+
+
+def test_batch_means_error_handles_correlated_generations():
+    # Correlated series like consecutive k values: x_t = rho * x_(t-1) + noise.
+    # std/sqrt(n) would come out about (1 - rho)/(1 + rho) = 0.54 of the true variance; batch means must not.
+    rng = np.random.default_rng(5)
+    rho, length, series = 0.3, 100, 4000
+    x = np.zeros((series, length))
+    x[:, 0] = rng.normal(size=series) / np.sqrt(1 - rho**2)
+    for t in range(1, length):
+        x[:, t] = rho * x[:, t - 1] + rng.normal(size=series)
+    true_var = x.mean(axis=1).var()
+    estimated_var = np.mean([batch_means_error(s, 10) ** 2 for s in x])
+    assert 0.8 < estimated_var / true_var < 1.2, estimated_var / true_var
 
 
 def test_diffusion_critical_radius_gives_k_one():
