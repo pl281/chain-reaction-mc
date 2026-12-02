@@ -1,5 +1,7 @@
 # Neutron Chain Reaction: Monte Carlo Critical Radius
 
+**▶ [Try the interactive animation](https://pl281.github.io/chain-reaction-mc/)** (runs in the browser, no install)
+
 How big must a disk of fuel be before a neutron chain reaction sustains itself? This project answers that with a Monte Carlo simulation of neutrons in a 2D disk. It checks the code against cases with exact answers, then compares the result with diffusion theory.
 
 ![k vs radius](results/k_vs_radius.png)
