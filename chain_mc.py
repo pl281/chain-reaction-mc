@@ -1,0 +1,111 @@
+"""Monte Carlo neutron chain reaction in a 2D disk of fuel ("flatland" transport).
+
+With the default material sigma_t = 1, so every length is in mean free paths.
+"""
+from dataclasses import dataclass
+
+import numpy as np
+
+J0_ZERO = 2.404825557695773  # first zero of the Bessel function J0
+LEAK, CAPTURE, FISSION = 1, 2, 3
+
+
+@dataclass(frozen=True)
+class Material:
+    sigma_s: float = 0.6  # scattering, per unit length
+    sigma_c: float = 0.2  # capture: absorbed without fission
+    sigma_f: float = 0.2  # fission
+    nu: float = 2.5       # mean neutrons released per fission
+
+    @property
+    def sigma_a(self):
+        return self.sigma_c + self.sigma_f
+
+    @property
+    def sigma_t(self):
+        return self.sigma_s + self.sigma_a
+
+    @property
+    def k_inf(self):
+        """Exact multiplication factor with no leakage: nu * P(absorption is a fission)."""
+        return self.nu * self.sigma_f / self.sigma_a
+
+
+def uniform_disk(n, radius, rng):
+    r = radius * np.sqrt(rng.random(n))  # sqrt makes the density uniform in area
+    t = rng.uniform(0.0, 2 * np.pi, n)
+    return np.column_stack((r * np.cos(t), r * np.sin(t)))
+
+
+def transport(sites, radius, mat, rng):
+    """Follow each neutron from its birth site until it leaks, is captured or causes fission.
+
+    Returns (fate, path_length, births): births are the next generation's starting points.
+    """
+    n = len(sites)
+    pos = np.array(sites, dtype=float)
+    path = np.zeros(n)
+    fate = np.zeros(n, dtype=np.int8)
+    alive = np.arange(n)
+    p_scatter = mat.sigma_s / mat.sigma_t
+    p_fission = mat.sigma_f / mat.sigma_t
+    births = []
+    while alive.size:
+        m = alive.size
+        theta = rng.uniform(0.0, 2 * np.pi, m)
+        step = rng.exponential(1.0 / mat.sigma_t, m)  # free flight: -ln(U) / sigma_t
+        new = pos[alive] + step[:, None] * np.column_stack((np.cos(theta), np.sin(theta)))
+        # shortcut: a leaked neutron is credited its whole flight, not the distance to the edge;
+        # path length is only analysed for radius = inf
+        path[alive] += step
+        # the disk is convex, so a flight that ends inside never left it
+        leaked = np.hypot(new[:, 0], new[:, 1]) > radius
+        u = rng.random(m)
+        scatter = ~leaked & (u < p_scatter)
+        fission = ~leaked & ~scatter & (u < p_scatter + p_fission)
+        capture = ~leaked & ~scatter & ~fission
+        fate[alive[leaked]] = LEAK
+        fate[alive[fission]] = FISSION
+        fate[alive[capture]] = CAPTURE
+        if fission.any():
+            # int(nu) or int(nu)+1 neutrons, so the mean is exactly nu
+            count = int(mat.nu) + (rng.random(fission.sum()) < mat.nu - int(mat.nu))
+            births.append(np.repeat(new[fission], count, axis=0))
+        pos[alive] = new
+        alive = alive[scatter]
+    births = np.concatenate(births) if births else np.empty((0, 2))
+    return fate, path, births
+
+
+def k_eff(radius, mat=Material(), n=10_000, generations=60, skip=20, seed=0):
+    """Generation-by-generation (power iteration) estimate of k.
+
+    Each generation is resampled back to n neutrons, so the population never explodes.
+    The first `skip` generations are discarded while the neutron distribution settles.
+    Returns (k_mean, k_stderr, k_per_generation).
+    """
+    rng = np.random.default_rng(seed)
+    sites = uniform_disk(n, radius if np.isfinite(radius) else 0.0, rng)
+    ks = np.empty(generations)
+    for g in range(generations):
+        _, _, births = transport(sites, radius, mat, rng)
+        ks[g] = len(births) / n
+        if len(births) == 0:
+            return 0.0, 0.0, ks[: g + 1]
+        sites = births[rng.integers(len(births), size=n)]
+    active = ks[skip:]
+    # shortcut: treats generations as independent, which slightly understates the error;
+    # switch to batch means if the error bars decide a result
+    return active.mean(), active.std(ddof=1) / np.sqrt(active.size), ks
+
+
+def diffusion_k(radius, mat=Material()):
+    """One-group 2D diffusion theory (D = 1 / (2 sigma_t)), ignoring the extrapolation distance."""
+    D = 1.0 / (2.0 * mat.sigma_t)
+    return mat.nu * mat.sigma_f / (mat.sigma_a + D * (J0_ZERO / radius) ** 2)
+
+
+def diffusion_critical_radius(mat=Material()):
+    """Radius where diffusion theory gives k = 1: B^2 = (nu sigma_f - sigma_a) / D, R = 2.405 / B."""
+    D = 1.0 / (2.0 * mat.sigma_t)
+    return J0_ZERO / np.sqrt((mat.nu * mat.sigma_f - mat.sigma_a) / D)
