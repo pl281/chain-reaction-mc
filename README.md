@@ -63,8 +63,13 @@ The default material, per unit length, is Σs = 0.6, Σc = 0.2, Σf = 0.2 and ν
 - On a log-log plot the spread falls with slope **−0.45 ± 0.04**. Monte Carlo theory predicts −0.5 (error ∝ 1/√N), so this is consistent. In practice, 4× more neutrons halves the error.
 - **Are the reported error bars honest?** Checked with larger samples:
   - At N = 2,000 (200 runs), the true spread is 0.00306 ± 0.00015 and the batch-means error is 0.00301. They agree, while the old std/√n was 5% low.
-  - At N = 20,000 (100 runs), the batch-means error is still about 10–13% below the true spread (1.4–1.6σ, so not proven). The autocorrelation doesn't explain it, and longer blocks don't remove it. A likely cause is a very slow drift of the neutron distribution that differs from run to run, but this is not confirmed.
-  - Treat the error bars as accurate to about 10–15% at large N.
+  - An earlier 100-run check at N = 20,000 suggested batch means was still 10–13% low. `error_check.py` settles it with 300 runs at N = 20,000 and 400 at N = 2,000:
+    - The **variance inflation** (how much more the mean of L generations varies than independent generations would) rises over the first 5–10 generations, then levels off at about 1.13, the same at both N. So the correlation is short-range, with no slow drift and no dependence on N.
+    - The remaining gap is **4%** at both N (spread/reported 1.036 ± 0.036 and 1.046 ± 0.04). The earlier 10–13% was partly a fluctuation.
+    - That 4% is accounted for by two known effects. Blocks of 10 capture inflation 1.09–1.12 of the full 1.13, costing 1–2%. And the standard deviation of only 10 block averages is biased low by the factor c₄(10) = 0.973, costing 2.7%; the data shows 0.973–0.974. Together they predict 1.036 and 1.044, matching what was observed.
+  - **Bottom line:** the reported error bars are about 4% too small. That's well understood and doesn't change any conclusion.
+
+![error check](results/error_check.png)
 - No population-size bias in k is detectable at this precision.
 
 ![error vs N](results/error_vs_n.png)
@@ -97,12 +102,13 @@ python sweep_radius.py     # main result, about 4 s
 python fit_extrapolation.py  # needs the sweep's CSV, under 1 s
 python generations.py      # about 5 s
 python error_vs_n.py       # about 50 s
+python error_check.py      # about 3.5 min
 ```
 
-The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_vs_radius.png`. The other scripts write `results/extrapolation_fit.png`, `results/k_per_generation.png` and `results/error_vs_n.png` (+ `.csv`). Every run is seeded, so it reproduces exactly.
+The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_vs_radius.png`. The other scripts write `results/extrapolation_fit.png`, `results/k_per_generation.png`, `results/error_vs_n.png` (+ `.csv`) and `results/error_check.png`. Every run is seeded, so it reproduces exactly.
 
 ## Limitations
 
 - The simulation is 2D ("flatland"), not a real 3D cylinder, so the numbers are not those of a real reactor. The method is the same as in real reactor codes.
 - There is one neutron energy group, and scattering is isotropic.
-- Error bars use batch means. They match the true run-to-run spread at N = 2,000 but may be about 10–15% low at N ≥ 10,000 (see error vs N above).
+- Error bars use batch means and are about 4% too small, for understood reasons (see `error_check.py` above).
