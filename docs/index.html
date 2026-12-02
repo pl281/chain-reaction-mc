@@ -57,7 +57,7 @@
       <div class="stat"><span>k∞ (no leakage, exact)</span><b id="sKinf"></b></div>
     </div>
     <div id="status" role="status"></div>
-    <p class="note">Sliders take effect on Restart. Above 2,500 dots, random neutrons are removed and the rest count for more, so the true count stays correct. Set ν = 0 to see pure exponential decay.</p>
+    <p class="note">Moving radius, ν or starting neutrons restarts the run. Above 2,500 dots, random neutrons are removed and the rest count for more, so the true count stays correct. Set ν = 0 to see pure exponential decay.</p>
   </aside>
 </main>
 <script>
@@ -138,10 +138,14 @@ const diffusionK = (R, nu) => nu * XS.f / (XS.c + XS.f + 0.5 * (J0_ZERO / R) ** 
 // ---------- drawing ----------
 function drawChamber() {
   const cv = $("chamber"), ctx = cv.getContext("2d"), s = cv.width;
-  const scale = 0.46 * s / R;
+  const scale = 0.46 * s / +$("radius").max;  // fixed scale: a bigger disk is drawn bigger
   ctx.clearRect(0, 0, s, s);
   ctx.strokeStyle = "#efefef"; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(s / 2, s / 2, R * scale, 0, 2 * Math.PI); ctx.stroke();
+  ctx.beginPath(); ctx.arc(s / 2, s / 2, Math.min(R, 1e4) * scale, 0, 2 * Math.PI); ctx.stroke();
+  ctx.fillStyle = "#9c9c9c"; ctx.font = "16px system-ui, sans-serif"; ctx.textBaseline = "bottom";
+  ctx.fillRect(20, s - 20, scale, 3);
+  ctx.fillText("1 mean free path", 20, s - 26);
+  ctx.textAlign = "right"; ctx.fillText(`R = ${R} mean free paths`, s - 20, s - 18); ctx.textAlign = "left";
   for (let c = 0; c < COLORS.length; c++) {
     ctx.fillStyle = COLORS[c];
     ctx.beginPath();
@@ -200,6 +204,8 @@ function updateStats() {
 for (const [id, unit] of [["radius", " mfp"], ["nu", ""], ["start", ""], ["speed", "×"]]) {
   const show = () => $(id + "Out").textContent = $(id).value + unit;
   $(id).addEventListener("input", show); show();
+  // physics sliders restart the run so the display, k and the plot never mix two settings
+  if (id !== "speed") $(id).addEventListener("input", () => { reset(); updateStats(); });
 }
 $("restart").onclick = () => { reset(); updateStats(); };
 $("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Play" : "Pause"; };
