@@ -32,10 +32,10 @@ A running log of the decisions and results to show. The video covers the problem
 - **Settling:** starting from the centre or spread uniformly, k converges within about 5–10 generations to the same value (1.0341 vs 1.0345).
 - **Correlation between generations:** measured precisely over 200 runs, it is small (lag-1 = 0.03, nothing at longer lags). The 0.19 from a single run was mostly noise.
 - **Error vs N** (20 independent runs per N, R = 5): the run-to-run spread falls with log-log slope **−0.45 ± 0.04**, against −0.5 for 1/√N. So 4× the neutrons halves the error.
-  - **Are the error bars honest?** At N = 2,000 (200 runs) the batch-means error (0.00301) matches the true spread (0.00306 ± 0.00015).
-  - At N = 20,000 a first 100-run check looked 10–13% low. 300 runs show **4%** (`error_check.py`), the same as at N = 2,000.
+  - **Are the error bars honest?** At N = 20,000 a first 100-run check looked 10–13% low. With 300–400 runs (`error_check.py`), the gap was 4% at both N = 2,000 and N = 20,000.
   - The variance-inflation curve (`results/error_check.png`) levels off after 5–10 generations at 1.13 for both N. So the correlation is short-range, with no slow drift.
-  - The 4% is explained by blocks of 10 being slightly short (1–2%) plus the known bias of a standard deviation computed from only 10 numbers (c₄ = 0.973, 2.7%). This predicts 1.036 and 1.044; observed 1.036 and 1.046.
+  - That 4% came from two effects: blocks of 10 being slightly short (1–2%), and the known bias of a standard deviation computed from only 10 numbers (c₄ = 0.973, 2.7%).
+  - **c₄ correction applied:** the error now divides by c₄. Spread/reported is **1.007** (N = 2,000) and **1.018** (N = 20,000), against 1.007 and 1.016 predicted from block length alone.
   - No detectable bias in k from small N.
 - Shots to show: `results/k_vs_radius.png`, `results/extrapolation_fit.png` (the residual panel), `results/k_per_generation.png`, `results/error_vs_n.png`.
 
@@ -53,7 +53,7 @@ A running log of the decisions and results to show. The video covers the problem
 - **Second correction, about error bars** (also good for the video): the reported errors were checked against the true spread of many independent runs.
   - The old formula was 5–20% low. Switching to batch means fixed most of that, verified at N = 2,000.
   - The investigation also overturned two earlier claims. The "strong correlation" (0.19) was noise; the precise value is 0.03. The "diffusion fails at R = 2 by 5σ" claim ignored the uncertainty in the fitted d; it was only about 2σ, and is now within 1σ.
-  - Then I chased the remaining 10% gap at large N. Three explanations predicted different shapes for the variance-inflation curve: a fluke, slow long-memory drift, or short-range correlation. The curve showed short-range correlation, and the gap shrank to 4%, fully explained by two textbook effects.
+  - Then I chased the remaining 10% gap at large N. Three explanations predicted different shapes for the variance-inflation curve: a fluke, slow long-memory drift, or short-range correlation. The curve showed short-range correlation, and the gap shrank to 4%, fully explained by two textbook effects. Correcting the larger one (c₄, the small-sample bias of a standard deviation) brought the error bars to within 1–2% of the true spread.
   - Lesson: an error bar must include every uncertainty that feeds into it, should be checked against independent runs, and a surprising discrepancy is worth a targeted experiment before you believe it.
   - Shot to show: `results/error_check.png`.
 

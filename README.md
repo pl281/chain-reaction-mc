@@ -22,7 +22,7 @@ The **multiplication factor** is k = (neutrons in the next generation) / (neutro
 - **Free flights:** the distance to the next collision is exponential, sampled as `-ln(U)/Σt`.
 - **Collision type:** chosen with a second random number, using probabilities Σs/Σt, Σf/Σt and Σc/Σt.
 - **Power iteration:** after each generation, the fission sites are resampled back to a fixed population of 10,000, so the population never explodes or dies out. The first 20 generations are discarded while the spatial distribution settles. k is then averaged over the remaining 100.
-- **Error bars (batch means):** the 100 kept generations are split into 10 blocks of 10. The standard error comes from the spread of the block averages, which stays honest even if consecutive generations are correlated.
+- **Error bars (batch means):** the 100 kept generations are split into 10 blocks of 10. The standard error comes from the spread of the block averages, which stays honest even if consecutive generations are correlated. It is divided by c₄(10) = 0.973, because the standard deviation of only 10 numbers comes out about 3% low on average.
 - **Vectorised:** all neutrons in a generation advance together with numpy. The disk is convex, so checking whether a flight's end point lies outside the disk is enough to detect leakage.
 
 The default material, per unit length, is Σs = 0.6, Σc = 0.2, Σf = 0.2 and ν = 2.5. That makes Σt = 1, so every length is measured in mean free paths.
@@ -36,7 +36,7 @@ The default material, per unit length, is Σs = 0.6, Σc = 0.2, Σf = 0.2 and ν
 | Infinite medium (no leakage) | k∞ = νΣf/Σa = 1.25 | 1.2499 ± 0.0004 (8 seeds) |
 | Fraction of absorptions that are fissions | Σf/Σa = 0.5 | within 4σ |
 | Fission switched off: distance travelled before absorption | Exponential with rate Σa (the decay law) | KS test passes |
-| Error estimate on a correlated test series | True variance of the mean | batch means 0.91×, old std/√n 0.53× |
+| Error estimate on a correlated test series | True variance of the mean | batch means 0.96×, old std/√n 0.53× |
 | Finite disk | k below k∞ | yes |
 
 ## Results
@@ -62,12 +62,13 @@ The default material, per unit length, is Σs = 0.6, Σc = 0.2, Σf = 0.2 and ν
 **How the error shrinks with the number of neutrons.** `error_vs_n.py` runs 20 independent simulations at R = 5 for each population size N from 500 to 50,000. The spread of their k values is the true error of a single run.
 - On a log-log plot the spread falls with slope **−0.45 ± 0.04**. Monte Carlo theory predicts −0.5 (error ∝ 1/√N), so this is consistent. In practice, 4× more neutrons halves the error.
 - **Are the reported error bars honest?** Checked with larger samples:
-  - At N = 2,000 (200 runs), the true spread is 0.00306 ± 0.00015 and the batch-means error is 0.00301. They agree, while the old std/√n was 5% low.
+  - The old std/√n was 5–20% low. Batch means fixed most of that.
   - An earlier 100-run check at N = 20,000 suggested batch means was still 10–13% low. `error_check.py` settles it with 300 runs at N = 20,000 and 400 at N = 2,000:
     - The **variance inflation** (how much more the mean of L generations varies than independent generations would) rises over the first 5–10 generations, then levels off at about 1.13, the same at both N. So the correlation is short-range, with no slow drift and no dependence on N.
-    - The remaining gap is **4%** at both N (spread/reported 1.036 ± 0.036 and 1.046 ± 0.04). The earlier 10–13% was partly a fluctuation.
-    - That 4% is accounted for by two known effects. Blocks of 10 capture inflation 1.09–1.12 of the full 1.13, costing 1–2%. And the standard deviation of only 10 block averages is biased low by the factor c₄(10) = 0.973, costing 2.7%; the data shows 0.973–0.974. Together they predict 1.036 and 1.044, matching what was observed.
-  - **Bottom line:** the reported error bars are about 4% too small. That's well understood and doesn't change any conclusion.
+    - Before the c₄ correction, the gap was 4% at both N (spread/reported 1.036 and 1.046). The earlier 10–13% was partly a fluctuation.
+    - Two known effects explained that 4%. First, the standard deviation of only 10 block averages is biased low by the factor **c₄(10) = 0.973**. `batch_means_error` now divides by c₄, which removes that 2.7% (a test checks the error is unbiased on independent data). Second, blocks of 10 capture inflation 1.09–1.12 of the full 1.13, which costs 1–2%.
+    - After the correction, spread/reported is **1.007 ± 0.036** at N = 2,000 (true spread 0.00311, reported 0.00309) and **1.018 ± 0.04** at N = 20,000. The block-length effect alone predicts 1.007 and 1.016.
+  - **Bottom line:** the reported error bars are now within about 1–2% of the true spread, which is well inside the uncertainty of the check itself.
 
 ![error check](results/error_check.png)
 - No population-size bias in k is detectable at this precision.
@@ -111,4 +112,4 @@ The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_v
 
 - The simulation is 2D ("flatland"), not a real 3D cylinder, so the numbers are not those of a real reactor. The method is the same as in real reactor codes.
 - There is one neutron energy group, and scattering is isotropic.
-- Error bars use batch means and are about 4% too small, for understood reasons (see `error_check.py` above).
+- Error bars use batch means with the c₄ correction. They are 1–2% too small because blocks of 10 generations miss a little of the correlation (see `error_check.py` above).
