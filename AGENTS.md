@@ -1,0 +1,29 @@
+# AGENTS.md
+
+Monte Carlo neutron chain reaction in a 2D disk of fuel. A computational methods final project, due in about a week and a half. Python first. HTML/JS only for an optional visualization.
+
+## Files
+- `chain_mc.py`: the physics (material, transport, k estimate, diffusion theory). One module, keep it that way.
+- `test_chain_mc.py`: checks against exact answers. Must always pass.
+- `sweep_radius.py`: main result, k vs radius and the critical radius. Writes `results/`.
+- `VIDEO_NOTES.md`: log of decisions and results for the final video. Append to it when a result changes.
+
+## Commands
+- Tests (about 2 s): `python -m pytest -q`
+- Main result (about 2 s): `python sweep_radius.py`
+
+## Conventions
+- Lengths are in mean free paths (default sigma_t = 1). The geometry is 2D, so diffusion uses D = 1/(2 sigma_t), not 1/(3 sigma_t).
+- Random numbers come only from a seeded `np.random.default_rng`, so results reproduce exactly.
+- Mark known approximations with a `# shortcut: <limit>, <when to upgrade>` comment.
+
+## Working within the credit budget ($100)
+- Make focused edits to the function that needs changing. Reuse `transport` and `k_eff`; don't rewrite them.
+- Run the tests after any change to `chain_mc.py`. Rerun the sweep only when physics or parameters change.
+- Don't reread files or rerun work whose result is already in `VIDEO_NOTES.md` or `results/`.
+- Ask before larger changes: new geometry or 3D, changing the default material, a refactor, new dependencies, the JS visualization, or any run longer than a minute.
+
+## Git
+- Make small commits with messages that say what changed and why. Push after each commit.
+- This repo uses the GitHub no-reply email. Don't change `user.email`.
+- Never commit secrets, large data files, or anything under `.venv/`.
