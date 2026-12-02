@@ -5,6 +5,7 @@ With the default material sigma_t = 1, so every length is in mean free paths.
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.special import gammaln
 
 J0_ZERO = 2.404825557695773  # first zero of the Bessel function J0
 LEAK, CAPTURE, FISSION = 1, 2, 3
@@ -77,15 +78,21 @@ def transport(sites, radius, mat, rng):
     return fate, path, births
 
 
+def c4(m):
+    """E[sample std] / true std for m independent normal values (0.973 for m = 10)."""
+    return np.sqrt(2 / (m - 1)) * np.exp(gammaln(m / 2) - gammaln((m - 1) / 2))
+
+
 def batch_means_error(x, batch):
     """Standard error of the mean of a correlated series.
 
     Averages consecutive blocks of `batch` values; block averages are nearly independent
     when `batch` is much longer than the correlation, so their spread gives an honest error.
+    Dividing by c4 removes the small-sample bias of the standard deviation.
     """
     m = len(x) // batch
     means = np.asarray(x)[: m * batch].reshape(m, batch).mean(axis=1)
-    return means.std(ddof=1) / np.sqrt(m)
+    return means.std(ddof=1) / (c4(m) * np.sqrt(m))
 
 
 def k_eff(radius, mat=Material(), n=10_000, generations=120, skip=20, seed=0, centre=False, batch=10):

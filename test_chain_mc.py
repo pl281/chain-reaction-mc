@@ -48,5 +48,13 @@ def test_batch_means_error_handles_correlated_generations():
     assert 0.8 < estimated_var / true_var < 1.2, estimated_var / true_var
 
 
+def test_batch_means_error_is_unbiased_on_average():
+    # Independent normal data, so the true error of the mean of 100 values is exactly 1/10.
+    # A plain sample std of 10 block averages averages c4(10) = 0.973 of that; the reported error must not.
+    x = np.random.default_rng(6).normal(size=(4000, 100))
+    mean_error = np.mean([batch_means_error(s, 10) for s in x])
+    assert abs(mean_error / 0.1 - 1) < 0.01, mean_error / 0.1
+
+
 def test_diffusion_critical_radius_gives_k_one():
     assert np.isclose(diffusion_k(diffusion_critical_radius(MAT), MAT), 1.0)

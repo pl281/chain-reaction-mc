@@ -2,8 +2,8 @@
 
 Variance inflation: inflation(L) = L * Var(mean of L consecutive generations) / Var(one generation).
 Independent generations give 1 for every L; correlated ones make it rise until it levels off.
-Batch means with blocks of 10 captures inflation(10), and the sample std of only 10 block averages
-is biased low by the factor c4(10) = 0.973. Together these predict how far the reported error falls short.
+Batch means with blocks of 10 captures only inflation(10) (the reported error already divides out the
+c4 small-sample bias), so sqrt(inflation(100) / inflation(10)) predicts how far it falls short.
 
 Run: python error_check.py   (about 3.5 minutes)   -> results/error_check.png
 """
@@ -14,7 +14,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy.special import gammaln
 
 from chain_mc import Material, batch_means_error, k_eff
 
@@ -22,11 +21,6 @@ R, BATCH = 5.0, 10
 CASES = [(2_000, 400, 70_000, "#257de0"), (20_000, 300, 90_000, "#f47230")]  # N, runs, first seed, colour
 WINDOWS = [1, 2, 5, 10, 20, 50, 100]
 OUT = Path(__file__).parent / "results"
-
-
-def c4(m):
-    """E[sample std] / true std for m independent normal values."""
-    return np.sqrt(2 / (m - 1)) * np.exp(gammaln(m / 2) - gammaln((m - 1) / 2))
 
 
 def inflation(K):
@@ -50,13 +44,11 @@ def main():
         plateau, at_batch = inf[WINDOWS.index(100), 0], inf[WINDOWS.index(BATCH), 0]
         spread = K.mean(axis=1).std(ddof=1)
         reported = np.mean([batch_means_error(r, BATCH) for r in K])
-        m = K.shape[1] // BATCH
         print(f"N = {n}, {runs} runs")
         print("  inflation by window: " + "  ".join(f"L={L}: {v:.3f}" for L, (v, _) in zip(WINDOWS, inf)))
         print(f"  true run-to-run spread {spread:.5f} +/- {spread / np.sqrt(2 * (runs - 1)):.5f}, "
               f"reported (batch means) {reported:.5f}, ratio {spread / reported:.3f}")
-        print(f"  predicted ratio sqrt(inflation(100)/inflation({BATCH})) / c4({m}) = "
-              f"{np.sqrt(plateau / at_batch) / c4(m):.3f}")
+        print(f"  predicted ratio sqrt(inflation(100)/inflation({BATCH})) = {np.sqrt(plateau / at_batch):.3f}")
         ax.errorbar(WINDOWS, inf[:, 0], yerr=inf[:, 1], fmt="o-", ms=6, lw=1.5, color=colour, capsize=3,
                     label=f"N = {n:,} ({runs} runs)")
     ax.axhline(1, color="#666666", lw=1, ls="--")
