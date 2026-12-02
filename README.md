@@ -41,10 +41,19 @@ The default material, per unit length, is Σs = 0.6, Σc = 0.2, Σf = 0.2 and ν
 
 | | Critical radius (mean free paths) |
 |---|---|
-| Monte Carlo | **4.55 ± 0.03** |
-| One-group 2D diffusion theory, R_c = 2.405/B | 5.38 |
+| Monte Carlo | **4.48 ± 0.02** |
+| Diffusion theory, flux zero at the edge (R_c = 2.405/B) | 5.38 |
+| Diffusion theory, flux zero at R + d, with fitted d = 0.92 | 4.46 |
 
-Diffusion theory underestimates k at every radius, and the gap closes as the disk grows (see the plot). It sets the neutron flux to zero exactly at the edge, which overstates leakage. Real neutron flux reaches zero only a short *extrapolation distance* beyond the edge. The gap here, 5.38 − 4.55 ≈ 0.8 mean free paths, is roughly the size of that distance.
+**Why plain diffusion theory is off.** It underestimates k at every radius, and the gap closes as the disk grows. It sets the neutron flux to zero exactly at the edge, which overstates leakage. The real flux reaches zero a short *extrapolation distance* d beyond the edge.
+
+**Measuring d.** `fit_extrapolation.py` fits d to the Monte Carlo k values by weighted least squares. Fitting radii R ≥ 5 gives **d = 0.92 ± 0.03 mean free paths**. Fitting all radii or only R ≥ 8 gives 0.80–0.88, which is consistent. With that d, diffusion theory matches Monte Carlo to within about 0.005 in k down to R ≈ 3. At R = 2 it overshoots by 0.011, about 5σ. Diffusion assumes the neutrons have spread out evenly, and a disk only 2 mean free paths across is too small for that.
+
+![extrapolation fit](results/extrapolation_fit.png)
+
+**How k settles.** `generations.py` runs 200 generations at R = 5 from two very different starting points: every neutron at the centre, or neutrons spread uniformly. Both settle within about 5–10 generations and agree afterwards (1.0341 vs 1.0345). Discarding 20 generations is therefore a safe margin. Consecutive generations are mildly correlated (lag-1 correlation 0.19). A batch-means estimate of the error is up to about 25% larger than the simple std/√n, so the error bars quoted here are slightly optimistic.
+
+![k per generation](results/k_per_generation.png)
 
 ## Interactive visualisation
 
@@ -56,8 +65,8 @@ It is an independent JavaScript version of the same physics, so it doubles as a 
 |---|---|---|
 | ∞ (exact 1.25) | 1.250 ± 0.008 | 1.247 ± 0.002 |
 | 4 | 0.971 ± 0.009 | 0.959 ± 0.002 |
-| 5 | 1.029 ± 0.003 | 1.035 ± 0.002 |
-| 8 | 1.146 ± 0.005 | 1.146 ± 0.002 |
+| 5 | 1.029 ± 0.003 | 1.034 ± 0.002 |
+| 8 | 1.146 ± 0.005 | 1.143 ± 0.002 |
 
 With ν = 0 there is no fission, and in a very large disk the count follows N₀·e^(−Σa·v·t), which is the decay law.
 
@@ -71,12 +80,14 @@ You need Python 3.10+ with numpy, scipy, matplotlib and pytest:
 pip install numpy scipy matplotlib pytest
 python -m pytest -q        # validation, about 2 s
 python sweep_radius.py     # main result, about 2 s
+python fit_extrapolation.py  # needs the sweep's CSV, under 1 s
+python generations.py      # about 5 s
 ```
 
-The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_vs_radius.png`. Every run is seeded, so it reproduces exactly.
+The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_vs_radius.png`. The other two scripts write `results/extrapolation_fit.png` and `results/k_per_generation.png`. Every run is seeded, so it reproduces exactly.
 
 ## Limitations
 
 - The simulation is 2D ("flatland"), not a real 3D cylinder, so the numbers are not those of a real reactor. The method is the same as in real reactor codes.
 - There is one neutron energy group, and scattering is isotropic.
-- The standard error treats generations as independent. Consecutive generations are slightly correlated, so the true error is a little larger.
+- The standard error treats generations as independent. Consecutive generations are slightly correlated, so the true error is up to about 25% larger (measured in `generations.py`).

@@ -6,11 +6,15 @@ Monte Carlo neutron chain reaction in a 2D disk of fuel. A computational methods
 - `chain_mc.py`: the physics (material, transport, k estimate, diffusion theory). One module, keep it that way.
 - `test_chain_mc.py`: checks against exact answers. Must always pass.
 - `sweep_radius.py`: main result, k vs radius and the critical radius. Writes `results/`.
+- `fit_extrapolation.py`: fits the diffusion extrapolation distance to the sweep's CSV.
+- `generations.py`: how k settles per generation, and how correlated generations are.
+- `docs/index.html`: interactive animation, served by GitHub Pages from `docs/`.
 - `VIDEO_NOTES.md`: log of decisions and results for the final video. Append to it when a result changes.
 
 ## Commands
 - Tests (about 2 s): `python -m pytest -q`
-- Main result (about 2 s): `python sweep_radius.py`
+- Main result (about 2 s): `python sweep_radius.py`, then `python fit_extrapolation.py` (reads its CSV)
+- Settling and error check (about 5 s): `python generations.py`
 
 ## Conventions
 - Lengths are in mean free paths (default sigma_t = 1). The geometry is 2D, so diffusion uses D = 1/(2 sigma_t), not 1/(3 sigma_t).
