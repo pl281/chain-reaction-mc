@@ -44,6 +44,23 @@ The default material, per unit length, is Σs = 0.6, Σc = 0.2, Σf = 0.2 and ν
 
 Diffusion theory underestimates k at every radius, and the gap closes as the disk grows (see the plot). It sets the neutron flux to zero exactly at the edge, which overstates leakage. Real neutron flux reaches zero only a short *extrapolation distance* beyond the edge. The gap here, 5.38 − 4.55 ≈ 0.8 mean free paths, is roughly the size of that distance.
 
+## Interactive visualisation
+
+`docs/index.html` is a single-file browser animation with no installs and no internet needed. Open it in any browser. Each dot is a neutron, coloured by its generation. The sliders set the disk radius, ν, the starting number of neutrons and the playback speed. The page also shows a live plot of the neutron count on a log scale and the k it measures from finished generations.
+
+It is an independent JavaScript version of the same physics, so it doubles as a cross-check:
+
+| Radius | JavaScript k | Python k |
+|---|---|---|
+| ∞ (exact 1.25) | 1.250 ± 0.008 | 1.247 ± 0.002 |
+| 4 | 0.971 ± 0.009 | 0.959 ± 0.002 |
+| 5 | 1.029 ± 0.003 | 1.035 ± 0.002 |
+| 8 | 1.146 ± 0.005 | 1.146 ± 0.002 |
+
+With ν = 0 there is no fission, and in a very large disk the count follows N₀·e^(−Σa·v·t), which is the decay law.
+
+The animation moves neutrons continuously in time rather than generation by generation. Above 2,500 dots it removes random neutrons and makes the survivors count for more (Russian roulette), so the true count and k stay unbiased.
+
 ## How to run
 
 You need Python 3.10+ with numpy, scipy, matplotlib and pytest:

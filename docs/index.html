@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neutron Chain Reaction</title>
+<style>
+  :root { --bg:#0d0d0d; --panel:#191919; --text:#efefef; --muted:#9c9c9c; --line:#383838; --accent:#338ced; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, sans-serif; }
+  main { max-width:1040px; margin:0 auto; padding:16px; display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px; }
+  @media (max-width:760px) { main { grid-template-columns:1fr; } }
+  h1 { font-size:20px; margin:0 0 4px; }
+  p.sub { margin:0 0 12px; color:var(--muted); }
+  canvas { width:100%; display:block; background:#000; border-radius:8px; }
+  #chamber { aspect-ratio:1; }
+  #plot { aspect-ratio:2.4; margin-top:12px; }
+  .panel { background:var(--panel); border-radius:8px; padding:14px; align-self:start; }
+  label { display:flex; justify-content:space-between; margin:12px 0 4px; color:var(--muted); }
+  label output { color:var(--text); font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .buttons { display:flex; gap:8px; margin-top:14px; }
+  button { flex:1; padding:8px; border-radius:6px; border:1px solid var(--line); background:#262626; color:var(--text); font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .stat { display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid var(--line); }
+  .stat b { font-variant-numeric:tabular-nums; font-weight:600; }
+  #status { margin-top:12px; padding:8px; border-radius:6px; background:#262626; text-align:center; }
+  .note { color:var(--muted); font-size:12px; margin-top:12px; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h1>Neutron chain reaction in a disk of fuel</h1>
+    <p class="sub">Each dot is a neutron, coloured by generation (colours repeat every 8). Lengths are in mean free paths.</p>
+    <canvas id="chamber" width="700" height="700" aria-label="Disk of fuel with moving neutrons"></canvas>
+    <canvas id="plot" width="700" height="290" aria-label="Neutron population against time, log scale"></canvas>
+  </section>
+  <aside class="panel">
+    <label for="radius">Disk radius <output id="radiusOut"></output></label>
+    <input id="radius" type="range" min="2" max="12" step="0.5" value="6">
+    <label for="nu">Neutrons per fission ν <output id="nuOut"></output></label>
+    <input id="nu" type="range" min="0" max="3" step="0.1" value="2.5">
+    <label for="start">Starting neutrons <output id="startOut"></output></label>
+    <input id="start" type="range" min="1" max="100" step="1" value="10">
+    <label for="speed">Playback speed <output id="speedOut"></output></label>
+    <input id="speed" type="range" min="0.25" max="4" step="0.25" value="1">
+    <div class="buttons"><button id="restart">Restart</button><button id="pause">Pause</button></div>
+
+    <div style="margin-top:14px">
+      <div class="stat"><span>Time</span><b id="sTime"></b></div>
+      <div class="stat"><span>Neutrons (true count)</span><b id="sPop"></b></div>
+      <div class="stat"><span>Generations finished</span><b id="sGen"></b></div>
+      <div class="stat"><span>Measured k</span><b id="sK"></b></div>
+      <div class="stat"><span>Diffusion theory k</span><b id="sKd"></b></div>
+      <div class="stat"><span>k∞ (no leakage, exact)</span><b id="sKinf"></b></div>
+    </div>
+    <div id="status" role="status"></div>
+    <p class="note">Sliders take effect on Restart. Above 2,500 dots, random neutrons are removed and the rest count for more, so the true count stays correct. Set ν = 0 to see pure exponential decay.</p>
+  </aside>
+</main>
+<script>
+// Same physics as chain_mc.py: sigma_t = 1, scatter 0.6, capture 0.2, fission 0.2.
+const XS = { s: 0.6, c: 0.2, f: 0.2 };
+const CAP = 2500, BASE_SPEED = 2, SKIP = 3, J0_ZERO = 2.404825557695773;
+const COLORS = ["#ec4647", "#f2a600", "#0aac23", "#00b894", "#338ced", "#9887ef", "#ee7fac", "#f47230"];
+const $ = id => document.getElementById(id);
+
+let R, nu, neutrons, W, t, born, alive, done, kList, hist, paused = false;
+
+function newNeutron(x, y, g) {
+  const a = Math.random() * 2 * Math.PI;
+  born[g] = (born[g] || 0) + W;  // births are counted in true (weighted) units
+  alive[g] = (alive[g] || 0) + 1;
+  return { x, y, dx: Math.cos(a), dy: Math.sin(a), d: -Math.log(1 - Math.random()), g };
+}
+
+function reset(opts = {}) {
+  R = opts.R ?? +$("radius").value;
+  nu = opts.nu ?? +$("nu").value;
+  const n0 = opts.n0 ?? +$("start").value;
+  W = 1; t = 0; born = []; alive = []; done = 0; kList = []; hist = [];
+  neutrons = [];
+  for (let i = 0; i < n0; i++) neutrons.push(newNeutron(0, 0, 0));
+}
+
+function step(dt) {
+  const pScatter = XS.s, pFissionEnd = XS.s + XS.f;  // cumulative, since sigma_t = 1
+  const next = [];
+  for (const p of neutrons) {
+    let move = BASE_SPEED * dt;
+    while (true) {
+      const m = Math.min(move, p.d);
+      p.x += p.dx * m; p.y += p.dy * m; p.d -= m; move -= m;
+      if (p.x * p.x + p.y * p.y > R * R) { alive[p.g]--; break; }   // leaked (disk is convex)
+      if (p.d > 0) { next.push(p); break; }                          // still in flight
+      const u = Math.random();                                       // collision
+      if (u < pScatter) {
+        const a = Math.random() * 2 * Math.PI;
+        p.dx = Math.cos(a); p.dy = Math.sin(a); p.d = -Math.log(1 - Math.random());
+        continue;
+      }
+      alive[p.g]--;
+      if (u < pFissionEnd) {
+        const kids = Math.floor(nu) + (Math.random() < nu - Math.floor(nu) ? 1 : 0);
+        for (let i = 0; i < kids; i++) next.push(newNeutron(p.x, p.y, p.g + 1));
+      }
+      break;                                                         // captured or fissioned
+    }
+  }
+  neutrons = next;
+  t += dt;
+  if (neutrons.length > CAP) {
+    // Russian roulette: keep a random fraction, make each survivor count for more
+    const keep = CAP / neutrons.length;
+    neutrons = neutrons.filter(p => (Math.random() < keep) || (alive[p.g]--, false));
+    W /= keep;
+  }
+  // Generation g is finished once none of it is left: k_g = born[g+1] / born[g]
+  while (done < born.length && alive[done] === 0) {
+    kList.push((born[done + 1] || 0) / born[done]);
+    done++;
+  }
+  if (!hist.length || t - hist[hist.length - 1][0] >= 0.1) hist.push([t, neutrons.length * W]);
+}
+
+function measuredK() {
+  const ks = kList.slice(SKIP);
+  if (ks.length < 2) return null;
+  const mean = ks.reduce((a, b) => a + b, 0) / ks.length;
+  const sd = Math.sqrt(ks.reduce((a, b) => a + (b - mean) ** 2, 0) / (ks.length - 1));
+  return { mean, err: sd / Math.sqrt(ks.length), n: ks.length };
+}
+
+const diffusionK = (R, nu) => nu * XS.f / (XS.c + XS.f + 0.5 * (J0_ZERO / R) ** 2);
+
+// ---------- drawing ----------
+function drawChamber() {
+  const cv = $("chamber"), ctx = cv.getContext("2d"), s = cv.width;
+  const scale = 0.46 * s / R;
+  ctx.clearRect(0, 0, s, s);
+  ctx.strokeStyle = "#efefef"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(s / 2, s / 2, R * scale, 0, 2 * Math.PI); ctx.stroke();
+  for (let c = 0; c < COLORS.length; c++) {
+    ctx.fillStyle = COLORS[c];
+    ctx.beginPath();
+    for (const p of neutrons) {
+      if (p.g % COLORS.length !== c) continue;
+      const x = s / 2 + p.x * scale, y = s / 2 + p.y * scale;
+      ctx.moveTo(x + 4, y); ctx.arc(x, y, 4, 0, 2 * Math.PI);
+    }
+    ctx.fill();
+  }
+}
+
+function drawPlot() {
+  const cv = $("plot"), ctx = cv.getContext("2d"), w = cv.width, h = cv.height;
+  const L = 52, B = 30, T = 12, Rp = 12;
+  ctx.clearRect(0, 0, w, h);
+  const pts = hist.filter(([, n]) => n > 0);
+  const tMax = Math.max(10, t), tMin = Math.max(0, tMax - 30);
+  const logs = pts.map(([, n]) => Math.log10(n));
+  const lo = Math.floor(Math.min(0, ...logs)), hi = Math.ceil(Math.max(2, ...logs));
+  const X = tt => L + (tt - tMin) / (tMax - tMin) * (w - L - Rp);
+  const Y = lg => h - B - (lg - lo) / (hi - lo) * (h - B - T);
+  ctx.font = "13px system-ui, sans-serif"; ctx.fillStyle = "#9c9c9c"; ctx.strokeStyle = "#383838"; ctx.lineWidth = 1;
+  for (let e = lo; e <= hi; e++) {
+    ctx.beginPath(); ctx.moveTo(L, Y(e)); ctx.lineTo(w - Rp, Y(e)); ctx.stroke();
+    ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText("10" + toSup(e), L - 6, Y(e));
+  }
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (let s = Math.ceil(tMin / 5) * 5; s <= tMax; s += 5) ctx.fillText(s, X(s), h - B + 6);
+  ctx.textAlign = "left"; ctx.textBaseline = "top";
+  ctx.fillText("neutron count (log scale) vs time (s)", L + 6, T);
+  ctx.strokeStyle = "#338ced"; ctx.lineWidth = 2; ctx.beginPath();
+  pts.filter(([tt]) => tt >= tMin).forEach(([tt, n], i) => i ? ctx.lineTo(X(tt), Y(Math.log10(n))) : ctx.moveTo(X(tt), Y(Math.log10(n))));
+  ctx.stroke();
+}
+const toSup = e => String(e).split("").map(c => "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"["-0123456789".indexOf(c)]).join("");
+
+function fmt(n) { return n >= 1e6 ? n.toExponential(2) : Math.round(n).toLocaleString(); }
+
+function updateStats() {
+  const k = measuredK(), kinf = nu * XS.f / (XS.c + XS.f), kd = diffusionK(R, nu);
+  $("sTime").textContent = t.toFixed(1) + " s";
+  $("sPop").textContent = fmt(neutrons.length * W);
+  $("sGen").textContent = done;
+  $("sK").textContent = k ? `${k.mean.toFixed(3)} ± ${k.err.toFixed(3)}` : "waiting…";
+  $("sKd").textContent = kd.toFixed(3);
+  $("sKinf").textContent = kinf.toFixed(3);
+  $("status").textContent = !neutrons.length ? "Chain reaction died out"
+    : !k ? "Measuring k…"
+    : k.mean - 2 * k.err > 1 ? "Supercritical: population grows"
+    : k.mean + 2 * k.err < 1 ? "Subcritical: population dies out"
+    : "About critical (k ≈ 1)";
+}
+
+// ---------- controls & loop ----------
+for (const [id, unit] of [["radius", " mfp"], ["nu", ""], ["start", ""], ["speed", "×"]]) {
+  const show = () => $(id + "Out").textContent = $(id).value + unit;
+  $(id).addEventListener("input", show); show();
+}
+$("restart").onclick = () => { reset(); updateStats(); };
+$("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Play" : "Pause"; };
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000) * +$("speed").value;
+  last = now;
+  if (!paused && neutrons.length) step(dt);
+  drawChamber(); drawPlot(); updateStats();
+  requestAnimationFrame(frame);
+}
+reset(); updateStats();
+requestAnimationFrame(frame);
+window.sim = { reset, step, measuredK, diffusionK, get state() { return { t, n: neutrons.length, W, done }; } };
+</script>
+</body>
+</html>

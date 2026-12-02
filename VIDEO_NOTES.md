@@ -26,6 +26,13 @@ A running log of the decisions and results to show. The video covers the problem
 - Diffusion theory underestimates k everywhere. The gap is large for small disks (R = 2: 0.67 vs 0.45) and almost gone by R = 20 (1.232 vs 1.228).
 - Shot to show: `results/k_vs_radius.png`.
 
+## 4b. Interactive visualisation (`docs/index.html`)
+- Good opening shot: it looks like the clip. Start with 10 neutrons at R = 6 and watch the colours (generations) spread as the count grows.
+- Live demo of criticality: R = 4 dies out, R = 6 grows. The critical radius is in between (Monte Carlo 4.55).
+- Set ν = 0: the log plot becomes a straight falling line, the exponential decay law.
+- Second implementation as a check: the JavaScript k agrees with Python within the error bars (R = 4, 5, 8, and ∞ = 1.25).
+- Russian roulette above 2,500 dots: removes random neutrons and makes survivors count more, so the true count stays unbiased. Worth one sentence in the video.
+
 ## 5. What I learned / to explain
 - Why diffusion fails near the edge: it puts zero flux right at the boundary, while real flux reaches zero about one *extrapolation distance* beyond it. The gap here is about 0.8 mean free paths.
 
@@ -33,4 +40,4 @@ A running log of the decisions and results to show. The video covers the problem
 - Fit the extrapolation distance d so that diffusion with R + d matches the Monte Carlo results.
 - Watch k settle over the first generations (plot k per generation).
 - Show how the error shrinks with the number of neutrons (about 1/√N).
-- Optional: an HTML/JS animation of the chamber, with one colour per generation, like the clip.
+- ~~HTML/JS animation~~ done, see section 4b.
