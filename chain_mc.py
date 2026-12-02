@@ -77,15 +77,17 @@ def transport(sites, radius, mat, rng):
     return fate, path, births
 
 
-def k_eff(radius, mat=Material(), n=10_000, generations=60, skip=20, seed=0):
+def k_eff(radius, mat=Material(), n=10_000, generations=60, skip=20, seed=0, centre=False):
     """Generation-by-generation (power iteration) estimate of k.
 
     Each generation is resampled back to n neutrons, so the population never explodes.
     The first `skip` generations are discarded while the neutron distribution settles.
+    Neutrons start spread uniformly over the disk, or all at the centre if `centre`.
     Returns (k_mean, k_stderr, k_per_generation).
     """
     rng = np.random.default_rng(seed)
-    sites = uniform_disk(n, radius if np.isfinite(radius) else 0.0, rng)
+    start_radius = 0.0 if centre or not np.isfinite(radius) else radius
+    sites = uniform_disk(n, start_radius, rng)
     ks = np.empty(generations)
     for g in range(generations):
         _, _, births = transport(sites, radius, mat, rng)
@@ -99,10 +101,13 @@ def k_eff(radius, mat=Material(), n=10_000, generations=60, skip=20, seed=0):
     return active.mean(), active.std(ddof=1) / np.sqrt(active.size), ks
 
 
-def diffusion_k(radius, mat=Material()):
-    """One-group 2D diffusion theory (D = 1 / (2 sigma_t)), ignoring the extrapolation distance."""
+def diffusion_k(radius, mat=Material(), d=0.0):
+    """One-group 2D diffusion theory (D = 1 / (2 sigma_t)).
+
+    The flux is set to zero at radius + d, where d is the extrapolation distance (0 = at the edge).
+    """
     D = 1.0 / (2.0 * mat.sigma_t)
-    return mat.nu * mat.sigma_f / (mat.sigma_a + D * (J0_ZERO / radius) ** 2)
+    return mat.nu * mat.sigma_f / (mat.sigma_a + D * (J0_ZERO / (radius + d)) ** 2)
 
 
 def diffusion_critical_radius(mat=Material()):
