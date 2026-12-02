@@ -20,7 +20,7 @@ def main():
     mat = Material()
     rows = []
     for r in RADII:
-        k, err, _ = k_eff(r, mat, n=10_000, generations=60, skip=20, seed=int(100 * r))  # seeded by radius, so adding radii changes nothing else
+        k, err, _ = k_eff(r, mat, n=10_000, seed=int(100 * r))  # seeded by radius, so adding radii changes nothing else
         rows.append((r, k, err, diffusion_k(r, mat)))
         print(f"R = {r:5.1f}   k_MC = {k:.4f} +/- {err:.4f}   k_diffusion = {rows[-1][3]:.4f}")
     r, k, err, kd = map(np.array, zip(*rows))

@@ -23,7 +23,7 @@ def main():
     mat = Material()
     rows = []
     for n in NS:
-        runs = [k_eff(R, mat, n=n, generations=60, skip=20, seed=1000 * n + i)[:2] for i in range(REPEATS)]
+        runs = [k_eff(R, mat, n=n, seed=1000 * n + i)[:2] for i in range(REPEATS)]
         k, reported = np.array(runs).T
         spread = k.std(ddof=1)  # true error of a single run
         rows.append((n, k.mean(), spread / np.sqrt(REPEATS), spread, spread / np.sqrt(2 * (REPEATS - 1)), reported.mean()))
