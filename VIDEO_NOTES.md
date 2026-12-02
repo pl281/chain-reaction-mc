@@ -30,7 +30,10 @@ A running log of the decisions and results to show. The video covers the problem
 - With d included, diffusion theory matches Monte Carlo down to R ≈ 3, but overshoots at R = 2 by 0.011 (about 5σ): a disk 2 mean free paths across is too small for diffusion theory's assumption that neutrons spread evenly.
 - **Settling:** starting from the centre or spread uniformly, k converges within about 5–10 generations to the same value (1.0341 vs 1.0345).
 - **Error bars:** consecutive generations are correlated (0.19), so batch means give errors up to 25% larger than std/√n.
-- Shots to show: `results/k_vs_radius.png`, `results/extrapolation_fit.png` (the residual panel), `results/k_per_generation.png`.
+- **Error vs N** (20 independent runs per N, R = 5): the run-to-run spread falls with log-log slope **−0.43 ± 0.04**, against −0.5 for 1/√N (within 2σ, χ²/dof = 1.3 for a pure 1/√N curve). So 4× the neutrons halves the error.
+  - The error each run reports is 10–30% too small at large N, because consecutive generations are correlated. This is the second, independent confirmation of the batch-means finding.
+  - There is no detectable bias in k from small N (a 0.0010 difference is only 1.3σ).
+- Shots to show: `results/k_vs_radius.png`, `results/extrapolation_fit.png` (the residual panel), `results/k_per_generation.png`, `results/error_vs_n.png`.
 
 ## 4b. Interactive visualisation (`docs/index.html`, live at https://pl281.github.io/chain-reaction-mc/)
 - Good opening shot: it looks like the clip. Start with 10 neutrons at R = 6 and watch the colours (generations) spread as the count grows.
@@ -45,7 +48,7 @@ A running log of the decisions and results to show. The video covers the problem
 - **A correction worth telling** (good "how I checked my results" moment): the first sweep gave a critical radius of 4.55 ± 0.03. The extrapolation fit disagreed (4.44), so I ran the simulation directly at R = 4.40–4.55 and found k = 1 at about 4.48. The 4.55 was a bias, not noise: k(R) curves, and a straight line drawn between R = 4 and R = 5 crosses k = 1 too late. Its error bar only counted random noise. Adding radii 0.1 apart fixed it.
 
 ## Possible next steps (not done yet)
-- Show how the error shrinks with the number of neutrons (about 1/√N).
+- ~~Error vs N~~ done, section 4.
 - ~~Fit the extrapolation distance~~ done, section 4.
 - ~~Plot k per generation~~ done, section 4.
 - ~~HTML/JS animation~~ done, see section 4b.

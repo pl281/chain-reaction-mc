@@ -55,6 +55,13 @@ The default material, per unit length, is Σs = 0.6, Σc = 0.2, Σf = 0.2 and ν
 
 ![k per generation](results/k_per_generation.png)
 
+**How the error shrinks with the number of neutrons.** `error_vs_n.py` runs 20 independent simulations at R = 5 for each population size N from 500 to 50,000. The spread of their k values is the true error of a single run.
+- On a log-log plot the spread falls with slope **−0.43 ± 0.04**. Monte Carlo theory predicts −0.5 (error ∝ 1/√N). That is within 2σ, and a pure 1/√N curve fits with χ²/dof = 1.3. In practice, 4× more neutrons halves the error.
+- The error each run reports for itself is 10–30% too small at N ≥ 5,000. The simple std/√n ignores the correlation between generations, and this matches the batch-means result above.
+- The mean k at N ≤ 2,000 is 0.0010 lower than at N ≥ 10,000, but that is only 1.3σ, so no population-size bias is detectable at this precision.
+
+![error vs N](results/error_vs_n.png)
+
 ## Interactive visualisation
 
 `docs/index.html` is a single-file browser animation with no installs and no internet needed. Open it in any browser. Each dot is a neutron, coloured by its generation. The sliders set the disk radius, ν, the starting number of neutrons and the playback speed. The page also shows a live plot of the neutron count on a log scale and the k it measures from finished generations.
@@ -82,9 +89,10 @@ python -m pytest -q        # validation, about 2 s
 python sweep_radius.py     # main result, about 2 s
 python fit_extrapolation.py  # needs the sweep's CSV, under 1 s
 python generations.py      # about 5 s
+python error_vs_n.py       # about 25 s
 ```
 
-The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_vs_radius.png`. The other two scripts write `results/extrapolation_fit.png` and `results/k_per_generation.png`. Every run is seeded, so it reproduces exactly.
+The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_vs_radius.png`. The other scripts write `results/extrapolation_fit.png`, `results/k_per_generation.png` and `results/error_vs_n.png` (+ `.csv`). Every run is seeded, so it reproduces exactly.
 
 ## Limitations
 

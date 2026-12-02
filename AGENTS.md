@@ -15,6 +15,7 @@ Monte Carlo neutron chain reaction in a 2D disk of fuel. A computational methods
 - Tests (about 2 s): `python -m pytest -q`
 - Main result (about 2 s): `python sweep_radius.py`, then `python fit_extrapolation.py` (reads its CSV)
 - Settling and error check (about 5 s): `python generations.py`
+- Error vs N (about 25 s, rerun only if `k_eff` changes): `python error_vs_n.py`
 
 ## Conventions
 - Lengths are in mean free paths (default sigma_t = 1). The geometry is 2D, so diffusion uses D = 1/(2 sigma_t), not 1/(3 sigma_t).
