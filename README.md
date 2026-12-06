@@ -39,7 +39,7 @@ How big must a disk of fuel be before a neutron chain reaction sustains itself? 
 
 **Scope and simplifications.**
 - The problem is 2D ("flatland"). Neutrons move in a plane, so a disk plays the role of a sphere, and Bessel function J₀ takes the place of the sphere's sin(x)/x.
-- There is one neutron energy group, with illustrative uranium-fuel cross sections (see *The fuel* above) chosen so that lengths are in mean free paths.
+- The main model has one neutron energy (one speed), with illustrative uranium-fuel cross sections (see *The fuel* above) chosen so that lengths are in mean free paths. `energy.py` adds neutrons that are born fast and slow down, in two groups and with continuous energy (see *Neutron energy* below).
 - Most of the project counts per generation (k). Time enters only in `growth.py` and the animation, where neutrons move at 2 mean free paths per second and the population grows as e^(αt).
 
 **What the project delivers.**
@@ -50,8 +50,9 @@ How big must a disk of fuel be before a neutron chain reaction sustains itself? 
 - How fast the simulation settles, predicted from the dominance ratio, and where diffusion theory fails for that.
 - The minimum amount of each fuel below which no disk, however large, can sustain a chain reaction.
 - The growth rate in time, α, and how it follows from k.
-- How much fuel a reflector ring around the disk saves, against two-region diffusion theory.
-- An interactive browser animation of the chain reaction, with a fuel selector.
+- How much fuel a reflector ring around the disk saves, against two-region diffusion theory, for a generic ring and for water, heavy water, beryllium and graphite.
+- Neutrons born fast that slow down before causing fission, with two energy groups and with continuous energy, checked against exact results.
+- An interactive browser animation of the chain reaction, with selectors for the fuel, the reflector material and the neutron energy model.
 
 ## The physics
 
@@ -219,7 +220,7 @@ The script predicts the critical radius with the exact transport formula, its ex
 
 **A reflector ring.** Real cores are surrounded by a reflector, a layer of material such as water or graphite that scatters neutrons but hardly absorbs them. Some neutrons that would have leaked are scattered back into the fuel, so less fuel is needed. `reflector.py` surrounds the fuel disk (default material) with a ring of water-like material (`REFLECTOR` in `chain_mc.py`: 98% of collisions scatter, 2% absorb, no fission). For each ring thickness it finds the critical fuel radius by Monte Carlo (five radii around the prediction, same quadratic fit) and by two-region diffusion theory.
 
-- **How the simulation handles two materials.** The reflector has the same total cross section as the fuel, so a neutron's flight is the same whichever region it crosses; only what happens at the collision point depends on where that point is. This shortcut avoids tracing flights across the boundary. A test checks the region logic exactly: a ring that absorbs every neutron colliding in it must give exactly the bare disk, because those neutrons are lost just as leaking ones are, and with the same random numbers the generations come out identical.
+- **How the simulation handles two materials.** This generic reflector has the same total cross section as the fuel, so a neutron's flight is the same whichever region it crosses; only what happens at the collision point depends on where that point is. (Materials with a different cross section use delta tracking, below; with equal cross sections it reduces to exactly this, with the same random numbers.) A test checks the region logic exactly: a ring that absorbs every neutron colliding in it must give exactly the bare disk, because those neutrons are lost just as leaking ones are, and with the same random numbers the generations come out identical.
 - **Two-region diffusion theory.** In the fuel the flux is J₀(Br); in the reflector there is no source, so it is a combination of the modified Bessel functions I₀(κr) and K₀(κr) with κ² = Σa/D, set to zero at the outer edge plus d = 0.87. Flux and current must match at the boundary, which fixes k (`reflected_diffusion_k`).
 
 | Reflector thickness | Critical fuel radius, Monte Carlo | Diffusion | Savings | Fuel needed (bare = 1) |
@@ -238,9 +239,86 @@ Savings and fuel needed are relative to the main sweep's bare value, 4.484 ± 0.
 
 ![reflector](results/reflector.png)
 
+**Reflector materials.** `reflector_materials.py` compares rings of water, heavy water, beryllium and graphite with the generic ring. Each real material keeps its thermal diffusion coefficient D and diffusion length L (`moderator` in `chain_mc.py`; L from a standard table of moderator properties, D typical textbook values), taking the fuel's mean free path as 1 cm. In 2D, D = 1/(2Σt), so the ring gets Σt = 1/(2D) and Σa = D/L², and diffusion theory of the ring is that of the real material.
+
+| Material | D (cm) | L (cm) | Σt (per cm) | Absorbed per collision |
+|---|---|---|---|---|
+| Generic | 0.5 | 5.0 | 1.0 | 2% |
+| Water | 0.16 | 2.85 | 3.13 | 0.63% |
+| Heavy water | 0.87 | 116 | 0.57 | 0.011% |
+| Beryllium | 0.50 | 20.8 | 1.0 | 0.12% |
+| Graphite | 0.84 | 54 | 0.60 | 0.048% |
+
+- **Delta tracking.** A ring with its own Σt changes how far neutrons fly, so the shortcut above no longer works. Instead every flight is drawn with the larger Σt of the two regions, and a collision in a region with a smaller Σt is real with probability Σt/Σmax; otherwise it is virtual and the neutron flies on unchanged. That is exact (the flight to the next real collision has the right distribution in each region) and still needs no tracing across the boundary. A test checks it: a zero-width ring with three times the fuel's Σt makes two thirds of the fuel's collisions virtual, and k must not change. Two-region diffusion now uses each region's own D.
+
+Critical fuel radius in cm, Monte Carlo (diffusion in brackets); bare disk 4.484:
+
+| Ring (cm) | Generic | Water | Heavy water | Beryllium | Graphite |
+|---|---|---|---|---|---|
+| 1 | 3.789 (3.868) | 2.629 (2.638) | 4.068 (4.200) | 3.715 (3.821) | 4.053 (4.180) |
+| 2 | 3.362 (3.450) | 2.077 (2.097) | 3.766 (3.897) | 3.274 (3.345) | 3.723 (3.867) |
+| 5 | 2.851 (2.947) | 1.746 (1.770) | 3.176 (3.335) | 2.596 (2.659) | 3.169 (3.296) |
+| 10 | 2.704 (2.781) | 1.726 (1.731) | 2.795 (2.899) | 2.201 (2.261) | 2.756 (2.862) |
+| 20 | 2.679 (2.755) | 1.706 (1.730) | 2.440 (2.538) | 1.950 (2.012) | 2.429 (2.513) |
+| 40 | 2.690 (2.754) | 1.723 (1.730) | 2.190 (2.268) | 1.864 (1.904) | 2.197 (2.271) |
+
+Monte Carlo errors are 0.004–0.015.
+
+- **Water works fastest.** A 2 cm ring cuts the fuel needed to 21% of the bare disk, and 5 cm to 15%. Thicker water adds nothing: with L = 2.85 cm, a neutron that wanders further is absorbed before it can come back.
+- **Heavy water and graphite start weak and keep improving.** Their mean free path is 1.7 cm, so a thin ring hardly scatters, but they absorb so little (L = 54 and 116 cm) that the critical radius is still falling at 40 cm. Beryllium sits in between.
+- **This ranking belongs to this small, very absorbing core.** The fuel disk is only 2–4 cm across and absorbs 40% of collisions, so a reflector must send neutrons back quickly. In a real reactor core metres across, graphite and heavy water are the better reflectors, and water also slows fast neutrons, which one speed cannot show.
+- **Diffusion theory is within 0.5–4.5%**, best for water and worst for heavy water and graphite, where it puts the radius about 0.1 cm too large. That is the same boundary effect as for the generic ring.
+
+![reflector materials](results/reflector_materials.png)
+
+## Neutron energy: born fast, then slow
+
+Everything above uses one speed. Real fission neutrons are born at about 2 MeV, slow down by bouncing off light nuclei (here hydrogen), and cause most fissions only once slow. `energy.py` adds that in front of the same fuel. A neutron that has slowed below 0.625 eV (the usual thermal cut-off) behaves exactly like the one-speed default fuel, so the one-speed model is this reactor with the slowing down removed. Lengths are in cm, taking the fuel's thermal mean free path as 1 cm. Times are real: a slow neutron moves at 2200 m/s.
+
+- **Continuous slowing down** (`SlowingDown`). Each neutron carries an energy, drawn from a fission spectrum (Maxwellian, mean 2 MeV). Each collision with hydrogen is elastic and isotropic in the centre-of-mass frame, using exact 2D kinematics: the energy falls to E(1 + cos φ)/2 and the neutron turns by φ/2. Above 0.625 eV the cross sections depend on energy:
+  - Scattering: hydrogen at water's density, flat below about 10 keV (1.365 per cm) and falling at MeV energies (4.25 b at 1 MeV, within 7% of the standard fit 4.83/√E − 0.578 b). So a neutron just born flies about 11 cm between collisions, and a slow one 1 cm.
+  - Absorption: the thermal values scaled by the 1/v law.
+  - Three capture resonances at the energies of U-238's lowest (6.67, 20.9 and 36.7 eV), with an illustrative width (0.1 eV) and height (25 per cm).
+- **Two groups** (`TwoGroup`): fast and slow. Its fast-group constants are collapsed from the continuous model, so both describe the same reactor. The reaction rates per cm of fast path are counted, which gives the same k∞ exactly. The fast-group cross section is set so that a fast neutron slows down at the same mean squared distance from its birth as in the continuous model, the textbook way to use a measured Fermi age.
+
+Checks (`energy_models.py`; the tests check the first, third, fourth and sixth):
+
+| Check | Monte Carlo | Exact or formula |
+|---|---|---|
+| ln E lost per collision, hydrogen | 1.3863 ± 0.0018 | 2 ln 2 = 1.3863 (3D: 1) |
+| ln E lost per collision, A = 12 (carbon) | 0.1603 ± 0.0001 | 2 ln(13/12) = 0.1601 (3D: 0.158) |
+| Mean cosine of hydrogen's deflection | 0.6367 | 2/π = 0.6366 |
+| k with no leakage, two groups | 1.1327 ± 0.0015 | 1.1330, the two-group formula |
+| k with no leakage, continuous | 1.1333 ± 0.0016 | the same reactor: 1.1330 |
+| Probability of reaching thermal | 0.8344 ± 0.0006 | 0.828, narrow-resonance approximation |
+
+- **2D slows neutrons faster per collision.** In 3D the collision angle is uniform in cos φ, which gives the textbook ξ = 1 for hydrogen. In 2D φ itself is uniform, and averaging gives ξ = 2 ln((A + 1)/A), 1.39 for hydrogen. About 11 collisions take a neutron from 2 MeV to thermal.
+- The narrow-resonance formula assumes the steady 1/E spectrum of slowing down, so agreement to 0.7% is as expected for an approximation.
+
+What slowing down changes:
+- **k∞ drops from 1.25 to 1.133.** 13% of neutrons are captured while slowing down, mostly in the resonances; 3.6% cause a fission while still fast.
+- **Neutrons travel 14.9 cm (rms) while slowing down** (Fermi age τ = ⟨r²⟩/4 = 55.9 cm²), against a slow neutron's diffusion length of 1.1 cm. That distance, not the 1 cm mean free path, sets how many leak. Real water's age is about 27–31 cm² in 3D, where ⟨r²⟩ = 6τ, so a rms distance of about 13 cm: similar.
+- **The critical disk is 10× wider**: 44.2 ± 0.3 cm with continuous energy and 44.7 ± 0.2 cm with two groups, against 4.48 cm with one speed. That is 100× more fuel. One speed underestimates the size of a reactor badly, because it leaves out the distance covered while slowing down.
+- **Neutrons spend 92% of their life slow.** Slowing down takes 0.8 µs; the mean life from birth to absorption is 10.3 µs (11.4 µs for a neutron that is slow all its life).
+
+| Radius (cm) | Continuous | Two groups | Difference |
+|---|---|---|---|
+| 10 | 0.3959 ± 0.0004 | 0.4541 ± 0.0010 | −15% |
+| 20 | 0.7415 ± 0.0009 | 0.7475 ± 0.0015 | −0.8% (3.4σ) |
+| 30 | 0.8978 ± 0.0018 | 0.8975 ± 0.0017 | 0.1σ |
+| 44 | 0.9996 ± 0.0023 | 0.9957 ± 0.0013 | 1.5σ |
+| 48 | 1.0167 ± 0.0017 | 1.0171 ± 0.0016 | −0.2σ |
+| 70 | 1.0717 ± 0.0014 | 1.0726 ± 0.0014 | −0.4σ |
+| 100 | 1.0998 ± 0.0017 | 1.1000 ± 0.0015 | −0.1σ |
+
+- **Two groups are good near critical and fail in small disks.** From 30 cm up the two models agree within errors (mixed signs, largest 2.4σ). Below, two groups overestimate k: by 15% at 10 cm, and by 0.7% at 20 cm (rechecked with 6 independent runs of each: 6σ). Two groups match only the mean squared slowing-down distance. The real distribution has a long tail from neutrons that fly 11 cm at a time while still at MeV energies, and in a small disk that tail leaks.
+- **The two-group transport formula** (like `transport_k`, with each group's collision factor) needs a fitted extrapolation distance too: 4.47 ± 0.06 cm, which is 0.70 fast mean free paths, close to the one-speed 0.76. It then gives a critical radius of 44.8 cm, against 44.7 ± 0.2 by two-group Monte Carlo. As for one speed, one extrapolation distance cannot fit the smallest disk, so the fit uses R ≥ 20.
+
+![energy models](results/energy_models.png)
+
 ## Interactive visualisation
 
-`docs/index.html` is a single-file browser animation with no installs and no internet needed. Open it in any browser. Each dot is a neutron, coloured by its generation. A **fuel selector** switches between the generic default, U-233, U-235 and Pu-239 (the same mixtures as `compare_fuels.py`), and shows each fuel's η and share of absorptions. A **Same number of fuel atoms as U-235** checkbox switches from equal absorption rate to equal atoms, as in the second comparison. Moving the ν slider switches the selector to Custom. The sliders set the fuel disk radius, the thickness of a reflector ring around it, ν, the starting number of neutrons and the playback speed. The page also shows a live plot of the neutron count on a log scale and the k it measures from finished generations.
+`docs/index.html` is a single-file browser animation with no installs and no internet needed. Open it in any browser. Each dot is a neutron, coloured by its generation. A **fuel selector** switches between the generic default, U-233, U-235 and Pu-239 (the same mixtures as `compare_fuels.py`), and shows each fuel's η and share of absorptions. A **Same number of fuel atoms as U-235** checkbox switches from equal absorption rate to equal atoms, as in the second comparison. Moving the ν slider switches the selector to Custom. A **reflector material** selector picks the ring's material, and a **neutron energy** selector switches between one speed, two groups and continuous slowing down (big dots are fast neutrons). The sliders set the fuel disk radius, the thickness of a reflector ring around it, ν, the starting number of neutrons and the playback speed. Lengths are in cm, taking the fuel's mean free path as 1 cm, as in the Python scripts. The page also shows a live plot of the neutron count on a log scale and the k it measures from finished generations.
 
 It is an independent JavaScript version of the same physics, so it doubles as a cross-check. Each JavaScript value below is the average of 32 runs starting from 2,500 neutrons at the centre, keeping 45 generations after the discarded ones (10 at R ≤ 5, 17 at R = 8, 11–15 at R = 6 depending on the fuel; see below).
 
@@ -275,7 +353,7 @@ All ten agree within about 2σ of the JavaScript error alone; the Python values 
 
 The frame length no longer matters, and all agree within about 1.6σ. k is unaffected, because it is counted per generation.
 
-**The reflector ring.** The ring is drawn in blue around the fuel and uses the same material as `reflector.py`: same total cross section as the fuel, 98% of its collisions scatter and 2% absorb, no fission. Each collision is decided by where it happens, and a neutron leaks only past the ring's outer edge. The generations discarded are set by the outer radius (fuel + ring), a shortcut that the checks below show is enough. Starting from 2,500 neutrons at the centre:
+**The reflector ring.** The ring is drawn in blue around the fuel. The generic material is that of `reflector.py` (same total cross section as the fuel, 98% of its collisions scatter and 2% absorb, no fission); the others are those of `reflector_materials.py`, with the same delta tracking. Each collision is decided by where it happens, and a neutron leaks only past the ring's outer edge. The generations discarded are set by the outer radius (fuel + ring), a shortcut that the checks below show is enough. Starting from 2,500 neutrons at the centre:
 
 | Fuel radius | Ring | JavaScript k | Python k |
 |---|---|---|---|
@@ -285,6 +363,25 @@ The frame length no longer matters, and all agree within about 1.6σ. k is unaff
 | 6 | 4 | 1.1480 ± 0.0015 (1.1482 ± 0.0022 discarding 60 generations) | 1.1479 ± 0.0004 |
 
 All agree within about 1.1σ. The 3 + 6 case also shows the reflector's point: a fuel disk of radius 3 alone has k ≈ 0.85, but with the ring it is supercritical. The page's diffusion-theory k is for a bare disk, so it shows a dash when the ring is on.
+
+The other materials, at the critical fuel radius `reflector_materials.py` found (so k should be 1), 16 runs each:
+
+| Ring | Fuel radius (cm) | JavaScript k |
+|---|---|---|
+| Water, 5 cm | 1.746 | 0.9996 ± 0.0018 |
+| Heavy water, 20 cm | 2.44 | 0.9981 ± 0.0017 |
+| Beryllium, 20 cm | 1.95 | 0.9995 ± 0.0013 |
+
+**Neutron energy in the animation.** Two groups and continuous slowing down use the same physics as `energy.py`, with the two-group constants from its collapse. These models use the generic fuel with no ring, so those controls are disabled, and the radius slider runs from 10 to 100 cm. The generations discarded come from the two-group formula's dominance ratio. Real fast neutrons move up to 9,000× faster than slow ones, too fast to watch, so the display speed is the real speed ratio to the power 1/3 (a 2 MeV neutron is shown about 20× faster than a slow one). That compresses the time axis but not k, which is counted per generation. Each JavaScript value is 16 runs from 2,500 neutrons:
+
+| Model, radius | JavaScript k | Python k |
+|---|---|---|
+| Continuous, 40 cm | 0.9811 ± 0.0013 | 0.9793 ± 0.0013 |
+| Continuous, 48 cm | 1.0184 ± 0.0009 | 1.0167 ± 0.0017 |
+| Continuous, 70 cm | 1.0731 ± 0.0010 | 1.0717 ± 0.0014 |
+| Two groups, 70 cm | 1.0703 ± 0.0013 | 1.0726 ± 0.0014 |
+
+All within 1.2σ (two groups at 40 and 48 cm, 12 runs: 0.9746 and 1.0158 against 0.9744 and 1.0171). The first version read 1.053 at 40 cm with continuous energy. It turned each neutron by φ/2 with φ between 0 and 2π, so a glancing collision (φ near 2π, almost no energy lost) sent the neutron almost straight back. The deflection must be between −90° and 90° (φ between −π and π), as in Python, whose test checks the mean cosine 2/π.
 
 With ν = 0 there is no fission, and in a very large disk the count follows N₀·e^(−Σa·v·t), which is the decay law.
 
@@ -296,7 +393,7 @@ You need Python 3.10+ with numpy, scipy, matplotlib and pytest:
 
 ```
 pip install numpy scipy matplotlib pytest
-python -m pytest -q        # validation, about 2 s
+python -m pytest -q        # validation, about 8 s
 python sweep_radius.py     # main result, about 4 s
 python fit_extrapolation.py  # needs the sweep's CSV, under 1 s
 python generations.py      # about 5 s
@@ -307,9 +404,11 @@ python settling.py         # needs the sweep's CSV, about 25 s
 python fuel_threshold.py   # needs the sweep's CSV, about 15 s
 python growth.py           # needs the sweep's CSV, about 6 s
 python reflector.py        # needs the sweep's CSV, about 25 s
+python reflector_materials.py  # about 2 min, uses all cores
+python energy_models.py    # needs the sweep's CSV, about 40 s
 ```
 
-The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_vs_radius.png`. The other scripts write `results/extrapolation_fit.png`, `results/k_per_generation.png`, `results/error_vs_n.png` (+ `.csv`), `results/error_check.png`, `results/fuel_comparison.png` (+ `.csv`), `results/settling.png`, `results/fuel_threshold.png`, `results/growth.png` and `results/reflector.png` (+ `.csv`). Every run is seeded, so it reproduces exactly.
+The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_vs_radius.png`. The other scripts write `results/extrapolation_fit.png`, `results/k_per_generation.png`, `results/error_vs_n.png` (+ `.csv`), `results/error_check.png`, `results/fuel_comparison.png` (+ `.csv`), `results/settling.png`, `results/fuel_threshold.png`, `results/growth.png`, `results/reflector.png` (+ `.csv`), `results/reflector_materials.png` (+ `.csv`) and `results/energy_models.png` (+ `.csv`). Every run is seeded, so it reproduces exactly.
 
 ## Quality check: what could skew the data
 
@@ -335,6 +434,6 @@ Not changed:
 ## Limitations
 
 - The simulation is 2D ("flatland"), not a real 3D cylinder, so the numbers are not those of a real reactor. The method is the same as in real reactor codes.
-- There is one neutron energy group, and scattering is isotropic.
-- The reflector has the same total cross section as the fuel, so flights never need tracing across the boundary. A real reflector differs in both scattering and absorption. The animation's ring uses the same shortcut.
+- The main model has one neutron energy, and its scattering is isotropic. The energy models (`energy.py`) slow neutrons down with hydrogen only (no oxygen, and no scattering off the fuel), treat all slow neutrons as one speed (no Maxwellian spread or thermal upscattering), use a Maxwellian fission spectrum, and have three illustrative resonances rather than real resonance data. They have no reflector.
+- Reflector materials are one-speed: a real reflector also slows fast neutrons. Each keeps its real thermal D and L, with the fuel's mean free path taken as 1 cm, which is an assumption about the fuel's density.
 - Error bars use batch means with the c₄ correction. They are 1–2% too small because blocks of 10 generations miss a little of the correlation (see `error_check.py` above).

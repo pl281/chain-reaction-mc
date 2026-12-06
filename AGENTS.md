@@ -3,7 +3,8 @@
 Monte Carlo neutron chain reaction in a 2D disk of fuel. A computational methods final project, due in about a week and a half. Python first. HTML/JS only for an optional visualization.
 
 ## Files
-- `chain_mc.py`: the physics (material, transport, k estimate, diffusion theory). One module, keep it that way.
+- `chain_mc.py`: the one-speed physics (material, transport, k estimate, diffusion theory, reflector materials). Keep one-speed physics here.
+- `energy.py`: neutron energy models built on `chain_mc` (`SlowingDown` continuous energy, `TwoGroup`, `collapse` from one to the other). `k_eff` runs them through their own `transport` method; they take no reflector.
 - `test_chain_mc.py`: checks against exact answers. Must always pass.
 - `sweep_radius.py`: main result, k vs radius and the critical radius. Writes `results/`.
 - `fit_extrapolation.py`: fits the diffusion extrapolation distance to the sweep's CSV.
@@ -12,23 +13,28 @@ Monte Carlo neutron chain reaction in a 2D disk of fuel. A computational methods
 - `settling.py`: how fast power iteration settles vs the dominance ratio (diffusion and the exact transport formula `transport_k`).
 - `fuel_threshold.py`: critical radius as the fuel is diluted (`fuel(name, True, amount)`), down to the k_inf = 1 threshold.
 - `growth.py`: time-dependent simulation, growth rate alpha per second vs k. Speed 2 mfp/s, as in the animation.
-- `reflector.py`: critical fuel radius vs reflector ring thickness (`k_eff(..., core_radius, reflector)`, `REFLECTOR`, `reflected_diffusion_k`). The reflector must have the fuel's sigma_t.
+- `reflector.py`: critical fuel radius vs reflector ring thickness (`k_eff(..., core_radius, reflector)`, `REFLECTOR`, `reflected_diffusion_k`).
+- `reflector_materials.py`: the same for water, heavy water, beryllium and graphite (`REFLECTORS`, `moderator(D, L)`). A ring with its own sigma_t uses delta tracking in `transport`; with equal sigma_t the random numbers are unchanged.
+- `energy_models.py`: energy models against exact results, k vs radius and critical radii for one speed, two groups and continuous energy.
 - `error_vs_n.py`, `error_check.py`: how the error shrinks with N, and whether reported error bars are honest.
 - `docs/index.html`: interactive animation, served by GitHub Pages from `docs/`.
 - `VIDEO_NOTES.md`: local log of decisions and results for the final video, kept out of Git (.gitignore). Append to it when a result changes.
 
 ## Commands
-- Tests (about 2 s): `python -m pytest -q`
+- Tests (about 8 s): `python -m pytest -q`
 - Main result (about 4 s): `python sweep_radius.py`, then `python fit_extrapolation.py` (reads its CSV)
 - Settling and error check (about 5 s): `python generations.py`
 - Fuel comparison (about 40 s): `python compare_fuels.py`
 - Settling, fuel threshold, growth (about 25 s, 15 s, 6 s; read the sweep's CSV): `python settling.py`, `python fuel_threshold.py`, `python growth.py`
 - Reflector (about 25 s, reads the sweep's CSV): `python reflector.py`
+- Reflector materials (about 2 min, all cores): `python reflector_materials.py`
+- Energy models (about 40 s, reads the sweep's CSV): `python energy_models.py`
 - Error vs N (about 50 s, rerun only if `k_eff` changes): `python error_vs_n.py`
 - Error-bar check (about 3.5 min, ask before running): `python error_check.py`
 
 ## Conventions
-- Lengths are in mean free paths (default sigma_t = 1). The geometry is 2D, so diffusion uses D = 1/(2 sigma_t), not 1/(3 sigma_t).
+- Lengths are in mean free paths (default sigma_t = 1). Reflector materials and energy models read them as cm, taking the fuel's mean free path as 1 cm. The geometry is 2D, so diffusion uses D = 1/(2 sigma_t), not 1/(3 sigma_t), and slowing down uses the 2D kinematics (xi = 2 ln((A+1)/A)).
+- The JS copies constants from Python (fuels, reflector materials, two-group constants from `collapse(SlowingDown(), 400000, seed=12)`). Change both together and recheck JS k against Python.
 - Random numbers come only from a seeded `np.random.default_rng`, so results reproduce exactly.
 - Mark known approximations with a `# shortcut: <limit>, <when to upgrade>` comment.
 
