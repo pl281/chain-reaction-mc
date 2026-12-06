@@ -1,11 +1,13 @@
 """Checks against cases with exact answers. Run: python -m pytest -q"""
 import numpy as np
+import pytest
 from scipy import stats
 
 from chain_mc import (FISSION, FUEL_ABSORPTION, ISOTOPES, OTHER_ABSORPTION, Material, batch_means_error,
                       diffusion_critical_radius, diffusion_k, dominance_ratio, fuel, k_eff, transport, transport_k)
 from fuel_threshold import threshold
 from growth import SPEED, alpha_mc
+from sweep_radius import critical_radius
 
 MAT = Material()
 
@@ -94,3 +96,12 @@ def test_growth_rate_with_no_leakage_is_exact():
     # Time-dependent simulation: n(t) ~ exp(alpha t) with alpha = v (nu sigma_f - sigma_a) = 0.2 per second
     a, err, _ = alpha_mc(np.inf, MAT, seed=7)
     assert abs(a - SPEED * (MAT.nu * MAT.sigma_f - MAT.sigma_a)) < 4 * err, (a, err)
+
+
+def test_critical_radius_finds_the_crossing_and_refuses_no_bracket():
+    r = np.array([4.0, 4.4, 4.5, 4.6, 5.0])
+    k = 1 + 0.07 * (r - 4.48)  # straight line crossing 1 at 4.48
+    rc, err = critical_radius(r, k, np.full(5, 0.001))
+    assert np.isclose(rc, 4.48) and 0 < err < 0.05
+    with pytest.raises(ValueError):
+        critical_radius(r, k - 0.2, np.full(5, 0.001))  # all below 1

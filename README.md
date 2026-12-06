@@ -92,9 +92,11 @@ The default material, per unit length, is Σs = 0.6, Σc = 0.2, Σf = 0.2 and ν
 
 | | Critical radius (mean free paths) |
 |---|---|
-| Monte Carlo | **4.47 ± 0.01** |
+| Monte Carlo | **4.484 ± 0.008** |
 | Diffusion theory, flux zero at the edge (R_c = 2.405/B) | 5.38 |
 | Diffusion theory, flux zero at R + d, with fitted d = 0.87 | 4.51 |
+
+The Monte Carlo critical radius comes from a weighted quadratic fit to k at the radii around k = 1 (4.0, 4.4, 4.5, 4.6), with the error propagated from the fit. k(R) curves, so a quadratic is needed: on the exact transport curve a straight line through radii 0.2 apart lands up to 0.006 high, the quadratic under 0.0002. 40 independent replicate sweeps checked it: unbiased (4.4812 against 4.4807 from the averaged k), and the reported error matches the true spread (0.0123 vs 0.0133). An earlier version interpolated between the two bracketing radii. That was nearly unbiased, but it divided by a slope from two noisy points, so its error bar ranged from about 0.01 to 0.03 depending on the noise; it gave 4.47 ± 0.01.
 
 **Why plain diffusion theory is off.** It underestimates k at every radius, and the gap closes as the disk grows. It sets the neutron flux to zero exactly at the edge, which overstates leakage. The real flux reaches zero a short *extrapolation distance* d beyond the edge.
 
@@ -108,17 +110,17 @@ The default material, per unit length, is Σs = 0.6, Σc = 0.2, Σf = 0.2 and ν
 
 ![k per generation](results/k_per_generation.png)
 
-**How fast it settles: the dominance ratio.** Power iteration is a repeated multiplication. Any start is the settled shape plus extra shapes (modes), and each generation every extra shape shrinks by its k relative to the settled one. The slowest of them, with one ring where the flux changes sign, sets the pace: the factor k(mode 2) / k(mode 1), called the **dominance ratio**. `settling.py` starts 40 runs at each radius with every neutron at the centre and tracks the mean squared distance of the neutrons from the centre, which is far less noisy than k. Its distance from the settled value shrinks by a constant factor each generation, measured by a straight-line fit on a log scale (errors by jackknife over runs).
+**How fast it settles: the dominance ratio.** Power iteration is a repeated multiplication. Any start is the settled shape plus extra shapes (modes), and each generation every extra shape shrinks by its k relative to the settled one. The slowest of them, with one ring where the flux changes sign, sets the pace: the factor k(mode 2) / k(mode 1), called the **dominance ratio**. `settling.py` starts 40 runs at each radius with every neutron at the centre and tracks the mean squared distance of the neutrons from the centre, which is far less noisy than k. Its distance from the settled value shrinks by a constant factor each generation, measured by a straight-line fit on a log scale (errors by jackknife over runs, recomputing the settled value in each jackknife sample so its noise counts too).
 
 | Radius | Measured ratio | Diffusion (d = 0.87) | Exact 2D transport formula (d = 0.76) | Generations to shrink 100× |
 |---|---|---|---|---|
-| 3 | 0.478 ± 0.030 | 0.418 | 0.499 | 6 |
+| 3 | 0.478 ± 0.031 | 0.418 | 0.499 | 6 |
 | 5 | 0.604 ± 0.019 | 0.575 | 0.616 | 9 |
-| 8 | 0.741 ± 0.007 | 0.736 | 0.751 | 15 |
-| 12 | 0.859 ± 0.003 | 0.849 | 0.853 | 30 |
+| 8 | 0.741 ± 0.008 | 0.736 | 0.751 | 15 |
+| 12 | 0.859 ± 0.005 | 0.849 | 0.853 | 30 |
 
 - **Big disks settle slowly.** The extra shapes leak almost as little as the settled one, so the ratio approaches 1. At R = 12 it takes 30 generations to shrink a start-up error 100×, against 6 at R = 3.
-- **Diffusion theory gets the ratio wrong in small disks** (0.418 against 0.478 at R = 3), because the second shape bends sharply and diffusion is only valid for gentle curvature. The exact one-speed 2D transport formula, k = νΣf / (Σt√(1 + (B/Σt)²) − Σs), is valid for any curvature B. With its own extrapolation distance fitted to the radius sweep (0.76), it matches within 1.5σ at R = 3–8 and 2σ at R = 12. Diffusion is its small-B limit (a test checks that).
+- **Diffusion theory gets the ratio wrong in small disks** (0.418 against 0.478 at R = 3), because the second shape bends sharply and diffusion is only valid for gentle curvature. The exact one-speed 2D transport formula, k = νΣf / (Σt√(1 + (B/Σt)²) − Σs), is valid for any curvature B. With its own extrapolation distance fitted to the radius sweep (0.76), it matches within 1.3σ at every radius, while diffusion is 2σ off at R = 3 and R = 12. Diffusion is its small-B limit (a test checks that).
 - The main results start from a uniform spread instead, which is much closer to the settled shape, and discard 20 generations. At the slowest radius, R = 20 (ratio 0.94), 16 runs show k starting 0.03 low and settling to within 0.0015 by generation 20 (generations 20–40: 1.2276 ± 0.0009; 80–160: 1.2289 ± 0.0005). Averaged over the 100 kept generations, what remains is below the error bar.
 
 ![settling](results/settling.png)
@@ -147,9 +149,9 @@ The number that matters for each isotope is **η**, the neutrons released per ne
 
 | Fuel | ν | Fission share | η | k∞ (exact) | Critical radius, Monte Carlo | Diffusion (d = 0.87) | Critical fuel (U-235 = 1) |
 |---|---|---|---|---|---|---|---|
-| U-233 | 2.50 | 0.921 | 2.30 | 1.382 | **3.45 ± 0.01** | 3.48 | 0.72 |
-| U-235 | 2.44 | 0.856 | 2.09 | 1.253 | **4.43 ± 0.01** | 4.48 | 1.00 |
-| Pu-239 | 2.88 | 0.734 | 2.11 | 1.268 | **4.31 ± 0.02** | 4.33 | 0.64 |
+| U-233 | 2.50 | 0.921 | 2.30 | 1.382 | **3.449 ± 0.005** | 3.48 | 0.72 |
+| U-235 | 2.44 | 0.856 | 2.09 | 1.253 | **4.436 ± 0.008** | 4.48 | 1.00 |
+| Pu-239 | 2.88 | 0.734 | 2.11 | 1.268 | **4.307 ± 0.015** | 4.33 | 0.63 |
 
 U-233 goes critical in the smallest disk. Pu-239 releases the most neutrons per fission (2.88), but it captures 27% of the neutrons it absorbs without splitting, so its η is only a little above U-235's. Ranking by ν would give the wrong order: **η decides, not ν**.
 
@@ -159,18 +161,18 @@ U-233 goes critical in the smallest disk. Pu-239 releases the most neutrons per 
 
 | Fuel | Fuel's share of absorptions | Mean free path (U-235 = 1) | k∞ (exact) | Critical radius, Monte Carlo | Diffusion | Critical fuel (U-235 = 1) |
 |---|---|---|---|---|---|---|
-| U-233 | 0.558 | 1.04 | 1.287 | **4.46 ± 0.02** | 4.48 | 0.99 |
-| U-235 | 0.600 | 1.00 | 1.253 | **4.47 ± 0.02** | 4.48 | 1.00 |
-| Pu-239 | 0.691 | 0.89 | 1.460 | **2.51 ± 0.01** | 2.52 | 0.31 |
+| U-233 | 0.558 | 1.04 | 1.287 | **4.453 ± 0.018** | 4.48 | 0.99 |
+| U-235 | 0.600 | 1.00 | 1.253 | **4.473 ± 0.013** | 4.48 | 1.00 |
+| Pu-239 | 0.691 | 0.89 | 1.460 | **2.505 ± 0.006** | 2.52 | 0.31 |
 
 **The ranking changes.** With equal atoms, Pu-239 needs a disk only about half the radius of the others, because its large σa beats both other fuels on both effects. U-233 drops from best to level with U-235. Its higher η gives it a higher k∞, but it absorbs less strongly, so its neutrons travel further and more leak. The two effects cancel almost exactly at the critical size: the U-233 and U-235 curves cross close to k = 1.
 
 **What to take from it:** whether one fuel beats another depends on what is held fixed. The isotope's own neutron economy (η) is only part of the story; how strongly it absorbs also sets how far neutrons travel and how many leak.
 
-**Critical fuel** is the number of fuel atoms in a critical disk, atom density × πR_c², relative to U-235: the 2D version of a critical mass (±0.01). At equal absorption rate, Pu-239 needs a disk almost as large as U-235's but only 0.64 of the atoms, because each Pu-239 atom absorbs 1.5× as strongly, so fewer of them give the same absorption rate. At equal atoms, a Pu-239 disk holds less than a third of the fuel of a U-235 disk.
+**Critical fuel** is the number of fuel atoms in a critical disk, atom density × πR_c², relative to U-235: the 2D version of a critical mass (±0.01). At equal absorption rate, Pu-239 needs a disk almost as large as U-235's but only 0.63 of the atoms, because each Pu-239 atom absorbs 1.5× as strongly, so fewer of them give the same absorption rate. At equal atoms, a Pu-239 disk holds less than a third of the fuel of a U-235 disk.
 
 Notes:
-- The U-235 mixture is identical in both ways, so its two critical radii (4.43 ± 0.01 and 4.47 ± 0.02) come from independent runs of the same thing. They differ by 1.8σ, slightly more than expected but plausible. The default material gives 4.47.
+- The U-235 mixture is identical in both ways, so its two critical radii (4.436 ± 0.008 and 4.473 ± 0.013) come from independent runs of the same thing. They differ by 2.4σ. That is unusual (about 1 in 50) but the k values behind it differ by 2.4σ at R = 4.4 and about 1σ elsewhere, all in the same direction, which is how chance looks; the mixtures are identical by construction. The default material is slightly different (ν = 2.5, Σf = 0.2) and gives 4.484.
 - In equal-atoms mode the diffusion column uses each mixture's own extrapolation distance, 0.87 of its own mean free paths.
 - A test checks that each fuel's simulated k∞ matches η × the fuel's share, in both ways.
 - This compares isotopes in a one-group model, not real reactors. Real cross sections depend strongly on neutron energy, and in a real core most of the distance a neutron travels is covered while it slows down in the moderator.
@@ -181,17 +183,18 @@ Notes:
 
 The script predicts the critical radius with the exact transport formula, its extrapolation distance fitted once to the default sweep, then measures it by Monte Carlo at three radii around the prediction. Near the threshold the disks are large, so more generations are discarded there, enough to shrink the start-up error 1000× at the predicted dominance ratio.
 
-| Fuel amount (× threshold) | Critical radius, predicted | Monte Carlo, U-235 | Difference |
+| Fuel amount (× threshold) | Critical radius, predicted | Monte Carlo, U-235 | Difference (including d's error) |
 |---|---|---|---|
-| 1.1 | 13.11 | 13.15 ± 0.27 | 0.2σ |
-| 1.2 | 8.92 | 8.88 ± 0.08 | −0.5σ |
-| 1.35 | 6.44 | 6.42 ± 0.03 | −0.5σ |
+| 1.1 | 13.11 | 13.15 ± 0.19 | 0.2σ |
+| 1.2 | 8.92 | 8.88 ± 0.05 | −0.8σ |
+| 1.35 | 6.44 | 6.42 ± 0.03 | −0.4σ |
 | 1.6 | 4.61 | 4.61 ± 0.02 | 0.2σ |
-| 2 | 3.27 | 3.30 ± 0.01 | 3.8σ |
-| 3 | 1.94 | 2.00 ± 0.005 | 13σ |
+| 2 | 3.27 | 3.30 ± 0.009 | 1.6σ |
+| 3 | 1.94 | 2.00 ± 0.004 | 3.3σ |
 
 - U-233 and Pu-239 behave the same (the script prints all 18 rows). Measured from each fuel's own threshold, the critical radius is nearly the same curve for all three.
-- One fitted number predicts the critical radius from 4.6 to 13 mean free paths within about 1σ, as the fuel is diluted by a third. For small disks (R_c ≈ 2–3) the prediction is 1–3.5% too small: the formula treats the edge only through d, which works less well when the disk is a few mean free paths across. The extrapolation fit shows the same trend.
+- One fitted number predicts the critical radius from 3.3 to 13 mean free paths within 1.6σ (15 rows), as the fuel is diluted by a third. The σ includes the fitted d's own error, ±0.021 (scaled up because the fit's χ²/dof is 1.6), since the prediction moves one-for-one with d.
+- For the smallest disks (R_c ≈ 2) the prediction is 3% too small, 3.2–3.6σ. The formula treats the edge only through d, which works less well when the disk is a few mean free paths across. Fitting d to other radius ranges gives 0.705–0.764, a systematic spread as large as this gap, so d is not quite a constant. The extrapolation fit shows the same trend.
 
 ![fuel threshold](results/fuel_threshold.png)
 
@@ -208,7 +211,7 @@ The script predicts the critical radius with the exact transport formula, its ex
 
 - **α changes sign exactly where k = 1.** Both methods find the same critical radius, as they must.
 - **Near critical, α ≈ (k − 1)/Λ**, with Λ about 1 s, the time from a neutron's birth to its absorption. Far below critical the disk empties faster than k suggests: at R = 2 many neutrons leak within their first flight, so a generation lasts less time.
-- The transport formula (with Σt replaced by Σt + α/v, solved in closed form) predicts α within about 2σ for R ≥ 4, and 2.8σ at R = 3. Diffusion is a little low for R ≥ 4, and both fail at R = 2.
+- The transport formula (with Σt replaced by Σt + α/v, solved in closed form) predicts α within 1.5σ for every R ≥ 3, counting the fitted d's error, which matters most in small disks. Diffusion is a little low for R ≥ 4, and both fail at R = 2 (transport 3.5σ).
 
 ![growth](results/growth.png)
 
@@ -216,26 +219,28 @@ The script predicts the critical radius with the exact transport formula, its ex
 
 `docs/index.html` is a single-file browser animation with no installs and no internet needed. Open it in any browser. Each dot is a neutron, coloured by its generation. A **fuel selector** switches between the generic default, U-233, U-235 and Pu-239 (the same mixtures as `compare_fuels.py`), and shows each fuel's η and share of absorptions. A **Same number of fuel atoms as U-235** checkbox switches from equal absorption rate to equal atoms, as in the second comparison. Moving the ν slider switches the selector to Custom. The sliders set the disk radius, ν, the starting number of neutrons and the playback speed. The page also shows a live plot of the neutron count on a log scale and the k it measures from finished generations.
 
-It is an independent JavaScript version of the same physics, so it doubles as a cross-check. Each JavaScript value below is the average of 32 runs of 55 generations, starting from 2,500 neutrons at the centre, with the first 10 generations discarded.
+It is an independent JavaScript version of the same physics, so it doubles as a cross-check. Each JavaScript value below is the average of 32 runs starting from 2,500 neutrons at the centre, keeping 45 generations after the discarded ones (10 at R ≤ 5, 17 at R = 8, 11–15 at R = 6 depending on the fuel; see below).
 
 | Radius | JavaScript k | Python k |
 |---|---|---|
-| ∞ (exact 1.25) | 1.255 ± 0.002 | 1.2499 ± 0.0004 |
-| 4 | 0.963 ± 0.001 | 0.960 ± 0.002 |
-| 5 | 1.035 ± 0.001 | 1.033 ± 0.002 |
-| 8 | 1.147 ± 0.001 | 1.143 ± 0.001 (8 more seeds: 1.1445 ± 0.0005) |
+| ∞ (exact 1.25) | 1.2496 ± 0.0022 | 1.2499 ± 0.0004 |
+| 4 | 0.9591 ± 0.0019 | 0.960 ± 0.002 |
+| 5 | 1.0326 ± 0.0007 | 1.033 ± 0.002 |
+| 8 | 1.1452 ± 0.0013 | 1.1445 ± 0.0005 (9 seeds) |
 
 The fuel selector agrees too. At radius 6:
 
 | Fuel | Equal absorption rate: JavaScript | Python | Equal atoms: JavaScript | Python |
 |---|---|---|---|---|
-| U-233 | 1.201 ± 0.002 | 1.201 | 1.099 ± 0.001 | 1.097 |
-| U-235 | 1.086 ± 0.001 | 1.087 | 1.085 ± 0.001 | 1.087 |
-| Pu-239 | 1.101 ± 0.001 | 1.101 | 1.317 ± 0.003 | 1.315 |
+| U-233 | 1.2014 ± 0.0023 | 1.201 | 1.0955 ± 0.0007 | 1.097 |
+| U-235 | 1.0885 ± 0.0009 | 1.087 | 1.0879 ± 0.0008 | 1.087 |
+| Pu-239 | 1.1004 ± 0.0010 | 1.101 | 1.3142 ± 0.0041 | 1.315 |
 
-All ten agree within about 2σ. The largest gaps are R = ∞ (2.1σ) and R = 8 (2.2σ against the 8-seed Python value). At R = 8, Python started from the centre with the same 10 generations skipped gives 1.1453 ± 0.0007. So a trace of the start-up effect may remain in large disks, where the neutrons take longest to spread out, but it is about 0.001.
+All ten agree within about 2σ of the JavaScript error alone; the Python values carry errors of 0.001–0.002 too. An earlier version of this table, with a fixed 10 generations discarded, had R = ∞ at 1.255 (a 2σ fluctuation, gone on rerun) and R = 8 at 1.147, 2.2σ high: the start-up effect described next.
 
-**Why 10 generations are skipped.** All neutrons start at the centre, where they leak less, so the first generations give k too high (at R = 6, generic fuel, generation 1 averages 1.23 against a settled 1.086). It takes about 10 generations to settle, as in `generations.py`. The animation used to skip only 3, which made Pu-239 at equal atoms read 0.014 too high (3.7σ); skipping 10 removed that. The cost is that the measured k appears after about 12 s instead of 5 s at normal speed. `settling.py` shows the limit: in the largest disks the slider allows (R = 12), a centre start settles 100× only after about 30 generations, and k is still about 0.02 high at generation 10. This is also the likely cause of the small R = 8 excess above.
+**How many generations are skipped.** All neutrons start at the centre, where they leak less, so the first generations give k too high (at R = 6, generic fuel, generation 1 averages 1.23 against a settled 1.086). The animation used to skip only 3, which made Pu-239 at equal atoms read 0.014 too high (3.7σ); a fixed 10 removed that. `settling.py` then showed that a fixed number cannot suit every radius: a big disk settles slowly, and at R = 12 k is still about 0.02 high at generation 10. The animation now discards enough generations to shrink the start-up error 100× at its dominance ratio, from the exact transport formula: 10 up to R = 5, 12 at R = 6, 17 at R = 8, 29 at R = 12. At R = 12, 24 runs of 45 kept generations give 1.1982 ± 0.0016 against Python's 1.1965 ± 0.0021; with the old fixed 10 they gave 1.2024 ± 0.0024. Averaging over many generations dilutes the bias, so the bigger gain is in the first readings. The cost is a later first reading in big disks (about 35 s at normal speed at R = 12). The tables above use this rule.
+
+**Small starting populations.** With few neutrons (the default start is 10), the first generations hold only a handful, whose ratios are mostly 0 or 2–3, and a run that dies out stops right after its low ones. Averaging those made the live k read low: 1,500 runs at R = 4.5 from 10 neutrons showed 0.913 on average, against a true 1.003, and called near-critical disks subcritical. The measured k now uses only generations of at least 200 neutrons. At R = 6 from 10 neutrons it shows 1.0868 ± 0.0024 (true 1.086). Near critical, most small runs die out before reaching 200, and the page says "too few neutrons to measure" instead of showing a biased number; the few that grow show 1.02 ± 0.02 at R = 4.5. From 2,500 neutrons nothing changes.
 
 **The time axis.** The animation's count grows as e^(αt), so its slope can be checked against `growth.py`. This check found a bug: children born during a frame waited for the next frame before moving, which delayed every generation by half a frame on average and made α about 2.5% low (R = 10: 0.148 against 0.152). Now children use the rest of the frame. Each value below is 24 runs, with the slope of the log count fitted from 15 to 60 s:
 
@@ -270,6 +275,27 @@ python growth.py           # needs the sweep's CSV, about 6 s
 ```
 
 The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_vs_radius.png`. The other scripts write `results/extrapolation_fit.png`, `results/k_per_generation.png`, `results/error_vs_n.png` (+ `.csv`), `results/error_check.png`, `results/fuel_comparison.png` (+ `.csv`), `results/settling.png`, `results/fuel_threshold.png` and `results/growth.png`. Every run is seeded, so it reproduces exactly.
+
+## Quality check: what could skew the data
+
+After the animation bugs above, the whole project was audited for anything that could bias a number or make an error bar dishonest. Each suspect was measured before anything was changed.
+
+Fixed (each changed a result or an error bar):
+- **Critical radius estimator** (`sweep_radius.critical_radius`): now a local weighted quadratic fit, tested for bias on the exact transport curve and for honest errors on 40 replicate sweeps (see Results). The main value moved from 4.47 ± 0.01 to 4.484 ± 0.008, and the fuel tables by 0.01 at most. A straight line, tried first, would have added a curvature bias of up to 0.006 in the fuel tables, about 1σ. It now also refuses radii that do not bracket k = 1, where it used to wrap around to the last radius silently.
+- **Significance figures that ignored the fitted d's error** (`fuel_threshold.py`, `growth.py`): including it turned "13σ" and "3.8σ" in the threshold table into 3.3σ and 1.6σ, and "2.8σ" in the growth table into 0.8σ. `settling.transport_d` now returns d's error, scaled by √(χ²/dof).
+- **Settling error bars** (`settling.py`): the jackknife kept the settled value from all runs, so its noise was not counted. At R = 12 the error grew from 0.003 to 0.005.
+- **The animation**: generations discarded now scale with radius; children move in the frame they are born; k ignores generations of fewer than 200 neutrons.
+
+Checked and negligible:
+- The log of a noisy count in `growth.py`: bias about 0.0001 per second, against errors of 0.001–0.002.
+- Start-up of `growth.py` at R = 20 (0.0002) and of the main sweep at R = 20 (below its error bar, see Results).
+- Random seeds: no two results that are compared share seeds.
+- Russian roulette in the animation: no bias in k (R = ∞ agrees with the exact 1.25).
+- Units across fuel mixtures (cross sections, d scaled by each mixture's mean free path) agree between Python and JavaScript.
+
+Not changed:
+- `fit_extrapolation.py` quotes d = 0.87 ± 0.02 without scaling by √(χ²/dof) = 1.3; scaled, it is ±0.022, so the quoted value stands. The spread across fit ranges (0.78–0.88) is larger and is stated with it.
+- The animation's live error bar is the plain std/√n; consecutive generations are almost uncorrelated (0.03), so this matters little.
 
 ## Limitations
 

@@ -53,32 +53,40 @@ def fit_ratio(dev, first):
 
 
 def transport_d(mat):
-    """Extrapolation distance that makes transport_k match the Monte Carlo sweep (R >= 5), like fit_extrapolation.py."""
+    """Extrapolation distance that makes transport_k match the Monte Carlo sweep (R >= 5), like fit_extrapolation.py.
+
+    Returns (d, its error). The error is scaled up by sqrt(chi2/dof) when the fit is worse than the error bars allow.
+    Fitting other ranges gives 0.705 (R >= 8) to 0.764, a systematic spread larger than this error.
+    """
     r, k, err, _ = np.loadtxt(OUT / "k_vs_radius.csv", delimiter=",", skiprows=1).T
     s = r >= 5
-    fit = curve_fit(lambda R, d: transport_k(R, mat, d), r[s], k[s], p0=[0.7], sigma=err[s], absolute_sigma=True)
-    return fit[0][0]
+    model = lambda R, d: transport_k(R, mat, d)
+    (d,), cov = curve_fit(model, r[s], k[s], p0=[0.7], sigma=err[s], absolute_sigma=True)
+    chi2_dof = np.sum(((k[s] - model(r[s], d)) / err[s]) ** 2) / (s.sum() - 1)
+    return d, np.sqrt(cov[0, 0] * max(1.0, chi2_dof))
 
 
 def main():
     warnings.simplefilter("ignore", np.exceptions.RankWarning)  # jackknife fits on short windows
     mat = Material()
-    d_t = transport_d(mat)
-    print(f"Extrapolation distance: diffusion {D_FIT}, transport formula {d_t:.3f}\n")
+    d_t, d_err = transport_d(mat)
+    print(f"Extrapolation distance: diffusion {D_FIT}, transport formula {d_t:.3f} +/- {d_err:.3f}\n")
     print(f"{'R':>4} {'ratio measured':>17} {'diffusion':>10} {'transport':>10} {'generations to shrink 100x':>28}")
     fig, (ax, axk) = plt.subplots(1, 2, figsize=(12, 4.6))
     for R, colour in zip(RADII, COLOURS):
         r2, ks = map(np.array, zip(*[run(R, mat, 7000 + 100 * R + i) for i in range(RUNS)]))
         settled = r2[:, -TAIL:].mean()
         dev = settled - r2  # how far each run is from the settled spread (positive: still too central)
+        ratio_of = lambda runs: fit_ratio(runs[:, -TAIL:].mean() - runs, first)[0]
         mean, se = dev.mean(axis=0), dev.std(axis=0, ddof=1) / np.sqrt(RUNS)
         g = np.arange(GENERATIONS)
         # start the fit once the third shape (next fastest to die) is below 15% of its start, relative to the second
         rho3 = transport_k(R, mat, d_t, mode=3) / transport_k(R, mat, d_t, mode=2)
         first = max(2, int(np.ceil(np.log(0.15) / np.log(rho3))))
         ratio, icpt, use = fit_ratio(dev, first)
-        # jackknife over runs: generations within a run are correlated, so a plain fit error would be too small
-        jack = np.array([fit_ratio(np.delete(dev, i, axis=0), first)[0] for i in range(RUNS)])
+        # jackknife over runs: generations within a run are correlated, so a plain fit error would be too small.
+        # Each sample recomputes the settled value too, so its noise counts (at R = 12 the error grows 0.0035 -> 0.005)
+        jack = np.array([ratio_of(np.delete(r2, i, axis=0)) for i in range(RUNS)])
         ratio_err = np.sqrt((RUNS - 1) * np.mean((jack - jack.mean()) ** 2))
         diff, trans = dominance_ratio(R, mat, D_FIT), dominance_ratio(R, mat, d_t, k=transport_k)
         print(f"{R:4d} {ratio:10.3f} +/- {ratio_err:.3f} {diff:10.3f} {trans:10.3f} "

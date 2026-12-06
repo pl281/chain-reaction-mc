@@ -42,10 +42,11 @@ def predicted_rc(mat, d_t):
 
 
 def main():
-    d_t = transport_d(Material())
+    d_t, d_err = transport_d(Material())
     fig, ax = plt.subplots(figsize=(8, 5))
     print(f"{'fuel':7} {'threshold':>9} {'amount':>7} {'k_inf':>6} {'R_c predicted':>14} {'R_c Monte Carlo':>18} "
           f"{'difference (sigma)':>19}")
+    # sigma includes the fitted d's error: the predicted R_c is (root of R + d / sigma_t) - d / sigma_t
     for i, name in enumerate(ISOTOPES):
         a0 = threshold(name)
         assert np.isclose(fuel(name, True, a0).k_inf, 1.0)
@@ -65,7 +66,7 @@ def main():
             k, err = map(np.array, zip(*ks))
             rc, rc_err = critical_radius(radii, k, err)
             print(f"{name:7} {a0:9.3f} {m * a0:7.2f} {mat.k_inf:6.3f} {rc_pred:14.2f} {rc:10.2f} +/- {rc_err:.3f}"
-                  f"{(rc - rc_pred) / rc_err:19.1f}")
+                  f"{(rc - rc_pred) / np.hypot(rc_err, d_err / mat.sigma_t):19.1f}")
             ax.errorbar(m * a0, rc, yerr=rc_err, fmt="o", ms=5, color=COLOURS[name], capsize=2,
                         label="Monte Carlo" if i == 2 and j == 0 else None)
     ax.axvline(1.0, color="#666666", lw=1, ls="--")

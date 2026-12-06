@@ -52,7 +52,7 @@ def main():
         ref = next(row[-1] for row in table if row[0] == "U-235")
         for name, eta, share, mat, rc, rc_err, rc_diff, amount in table:
             print(f"{name:7} {eta:6.3f} {share:11.3f} {1 / mat.sigma_t:15.3f} {mat.k_inf:7.4f} "
-                  f"{rc:11.2f} +/- {rc_err:.2f} {rc_diff:14.2f} {amount / ref:23.2f}")
+                  f"{rc:10.3f} +/- {rc_err:.3f} {rc_diff:14.2f} {amount / ref:23.2f}")
         ax.axhline(1.0, color="#666666", lw=1, ls="--")
         ax.text(RADII[-1], 1.005, "k = 1 (critical)", va="bottom", ha="right", color="#666666", fontsize=9)
         ax.set_title(mode.capitalize())

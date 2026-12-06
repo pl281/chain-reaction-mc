@@ -86,19 +86,21 @@ def alpha_diffusion(radius, mat, d):
 
 def main():
     mat = Material()
-    d_t = transport_d(mat)
+    d_t, d_err = transport_d(mat)
     exact_inf = SPEED * (mat.nu * mat.sigma_f - mat.sigma_a)
     r, k, k_err, _ = np.loadtxt(OUT / "k_vs_radius.csv", delimiter=",", skiprows=1).T
     radii, k, k_err = np.append(r, np.inf), np.append(k, mat.k_inf), np.append(k_err, 0.0)
     print(f"{'R':>5} {'k (power iteration)':>20} {'alpha Monte Carlo (1/s)':>24} {'transport':>10} {'diffusion':>10} "
-          f"{'doubling or halving time (s)':>29}")
+          f"{'MC - transport (sigma)':>23} {'doubling or halving time (s)':>29}")
     rows = []
     for i, R in enumerate(radii):
         a, a_err, _ = alpha_mc(R, mat, seed=9000 + i)
         at, ad = (alpha_transport(R, mat, d_t), alpha_diffusion(R, mat, D_FIT)) if np.isfinite(R) else (exact_inf,) * 2
+        # sigma includes the fitted d's error, which moves the prediction most in small disks
+        at_err = abs(alpha_transport(R, mat, d_t + d_err) - alpha_transport(R, mat, d_t - d_err)) / 2 if np.isfinite(R) else 0
         rows.append((R, k[i], k_err[i], a, a_err, at, ad))
         print(f"{R:5.1f} {k[i]:13.4f} +/- {k_err[i]:.4f} {a:15.4f} +/- {a_err:.4f} {at:10.4f} {ad:10.4f} "
-              f"{np.log(2) / abs(a):29.1f}")
+              f"{(a - at) / np.hypot(a_err, at_err):23.1f} {np.log(2) / abs(a):29.1f}")
     print(f"\nNo leakage: Monte Carlo {rows[-1][3]:.4f} +/- {rows[-1][4]:.4f}, exact {exact_inf:.4f} per second")
 
     R, kk, kk_err, a, a_err, at, ad = map(np.array, zip(*rows))
