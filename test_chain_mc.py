@@ -125,3 +125,55 @@ def test_reflector_raises_k_and_matches_diffusion_trend():
     ks = [reflected_diffusion_k(3.0, 3.0 + t, MAT, REFLECTOR, 0.87) for t in (0, 1, 2, 4, 1e6)]
     assert np.isclose(ks[0], diffusion_k(3.0, MAT, 0.87)) and np.all(np.diff(ks) > 0)
     assert np.isclose(ks[-1], reflected_diffusion_k(3.0, np.inf, MAT, REFLECTOR, 0.87))
+
+
+def test_delta_tracking_virtual_collisions_change_nothing():
+    # A ring with three times the fuel's sigma_t but zero width: every fuel flight is drawn at sigma_max = 3 and
+    # two thirds of the collisions are virtual. k must match the bare disk statistically.
+    dense = Material(sigma_s=2.9, sigma_c=0.1, sigma_f=0.0, nu=0.0)
+    k_bare, e_bare, _ = k_eff(4.0, MAT, n=5_000, seed=11)
+    k_delta, e_delta, _ = k_eff(4.0, MAT, n=5_000, seed=12, core_radius=4.0, reflector=dense)
+    assert abs(k_bare - k_delta) < 4 * np.hypot(e_bare, e_delta), (k_bare, k_delta)
+
+
+def test_reflector_with_its_own_sigma_t_matches_diffusion():
+    # Water ring (sigma_t 3.1 per cm): at the critical fuel radius diffusion predicts, Monte Carlo k is close to 1
+    from scipy.optimize import brentq
+    from chain_mc import REFLECTORS
+    water = REFLECTORS["Water"]
+    a = brentq(lambda a: reflected_diffusion_k(a, a + 5, MAT, water, 0.87) - 1, 0.5, 5)
+    k, err, _ = k_eff(a + 5, MAT, n=5_000, seed=13, core_radius=a, reflector=water)
+    assert abs(k - 1) < 0.03, k
+
+
+def test_2d_collision_kinematics_are_exact():
+    # Mean loss of ln E per collision is 2 ln((A+1)/A) in 2D; hydrogen deflects with mean cosine 2/pi
+    from energy import scatter, xi_2d
+    rng = np.random.default_rng(14)
+    for A in (1, 12):
+        E, d = scatter(np.ones(200_000), np.tile([1.0, 0.0], (200_000, 1)), A, rng)
+        loss = -np.log(E)
+        assert abs(loss.mean() - xi_2d(A)) < 4 * loss.std() / np.sqrt(len(loss))
+        if A == 1:
+            assert abs(d[:, 0].mean() - 2 / np.pi) < 4 * d[:, 0].std() / np.sqrt(len(d))
+
+
+def test_two_group_k_inf_and_formulas():
+    # No leakage: the two-group Monte Carlo must give the exact k_inf; diffusion is the large-disk limit of transport
+    from energy import TwoGroup
+    two = TwoGroup(sigma_s1=0.1, sigma_12=0.05, sigma_c1=0.007, sigma_f1=0.002, v1=2e7)
+    k, err, _ = k_eff(np.inf, two, n=10_000, generations=80, skip=10, seed=15)
+    assert abs(k - two.k_inf) < 4 * err, (k, two.k_inf)
+    assert np.isclose(two.transport_k(1e4), two.diffusion_k(1e4), rtol=1e-6)
+    assert two.transport_k(20) < two.transport_k(40) < two.k_inf
+
+
+def test_slowing_down_matches_narrow_resonance_and_collapse():
+    # Probability of reaching thermal is close to the narrow-resonance formula; the collapsed two-group model
+    # keeps the continuous model's k_inf
+    from energy import SlowingDown, collapse, infinite_medium, resonance_escape_nr
+    model = SlowingDown()
+    tally, births = infinite_medium(model, 100_000, seed=16)
+    assert abs(tally["thermalised"] / 100_000 - resonance_escape_nr(model)) < 0.015
+    two, tau = collapse(model, 100_000, seed=17)
+    assert abs(two.k_inf - births / 100_000) < 0.01 and tau > 0
