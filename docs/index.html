@@ -19,6 +19,7 @@
   label { display:flex; justify-content:space-between; margin:12px 0 4px; color:var(--muted); }
   label output { color:var(--text); font-variant-numeric:tabular-nums; }
   input[type=range] { width:100%; accent-color:var(--accent); }
+  label.check { justify-content:flex-start; gap:8px; color:var(--text); cursor:pointer; }
   select { width:100%; padding:6px; border-radius:6px; border:1px solid var(--line); background:#262626; color:var(--text); font:inherit; }
   .buttons { display:flex; gap:8px; margin-top:14px; }
   button { flex:1; padding:8px; border-radius:6px; border:1px solid var(--line); background:#262626; color:var(--text); font:inherit; cursor:pointer; }
@@ -47,6 +48,7 @@
       <option value="Pu-239">Plutonium-239</option>
       <option value="custom">Custom (set ν yourself)</option>
     </select>
+    <label class="check"><input id="equalAtoms" type="checkbox"> Same number of fuel atoms as U-235</label>
     <p class="note" id="fuelNote"></p>
     <label for="radius">Disk radius <output id="radiusOut"></output></label>
     <input id="radius" type="range" min="2" max="12" step="0.5" value="6">
@@ -71,14 +73,16 @@
   </aside>
 </main>
 <script>
-// Same physics as chain_mc.py: sigma_t = 1. Generic = Material(); the isotopes = chain_mc.fuel().
+// Same physics as chain_mc.py. Generic = Material(); the isotopes = chain_mc.fuel(name, equalAtoms).
+// Lengths are mean free paths of the generic / U-235 mixture (sigma_t = 1); equal atoms changes sigma_t.
 // Slow-neutron data: nu, sigma_fission, sigma_capture (barns, JENDL-4.0), as chain_mc.ISOTOPES.
 const ISOTOPES = { "U-233": [2.50, 531.3, 45.26], "U-235": [2.44, 585.1, 98.71], "Pu-239": [2.88, 747.4, 271.5] };
-const GENERIC = { s: 0.6, c: 0.2, f: 0.2, nu: 2.5 };
-function fuelXS(name) {
+const GENERIC = { s: 0.6, c: 0.2, f: 0.2, t: 1, nu: 2.5 };
+function fuelXS(name, equalAtoms) {
   if (!ISOTOPES[name]) return GENERIC;
-  const [nu, sf, sc] = ISOTOPES[name], p = sf / (sf + sc);
-  return { s: 0.6, c: 0.24 * (1 - p) + 0.16, f: 0.24 * p, nu, eta: nu * p };  // fuel = 60% of absorptions
+  const [nu, sf, sc] = ISOTOPES[name], [, sf5, sc5] = ISOTOPES["U-235"], p = sf / (sf + sc);
+  const a = 0.24 * (equalAtoms ? (sf + sc) / (sf5 + sc5) : 1);  // fuel absorption; other absorbers 0.16
+  return { s: 0.6, c: a * (1 - p) + 0.16, f: a * p, t: 0.76 + a, nu, eta: nu * p, share: a / (a + 0.16) };
 }
 let XS = GENERIC;
 const CAP = 2500, BASE_SPEED = 2, SKIP = 3, J0_ZERO = 2.404825557695773;
@@ -91,7 +95,7 @@ function newNeutron(x, y, g) {
   const a = Math.random() * 2 * Math.PI;
   born[g] = (born[g] || 0) + W;  // births are counted in true (weighted) units
   alive[g] = (alive[g] || 0) + 1;
-  return { x, y, dx: Math.cos(a), dy: Math.sin(a), d: -Math.log(1 - Math.random()), g };
+  return { x, y, dx: Math.cos(a), dy: Math.sin(a), d: -Math.log(1 - Math.random()) / XS.t, g };
 }
 
 function reset(opts = {}) {
@@ -104,7 +108,7 @@ function reset(opts = {}) {
 }
 
 function step(dt) {
-  const pScatter = XS.s, pFissionEnd = XS.s + XS.f;  // cumulative, since sigma_t = 1
+  const pScatter = XS.s / XS.t, pFissionEnd = (XS.s + XS.f) / XS.t;  // cumulative probabilities
   const next = [];
   for (const p of neutrons) {
     let move = BASE_SPEED * dt;
@@ -116,7 +120,7 @@ function step(dt) {
       const u = Math.random();                                       // collision
       if (u < pScatter) {
         const a = Math.random() * 2 * Math.PI;
-        p.dx = Math.cos(a); p.dy = Math.sin(a); p.d = -Math.log(1 - Math.random());
+        p.dx = Math.cos(a); p.dy = Math.sin(a); p.d = -Math.log(1 - Math.random()) / XS.t;
         continue;
       }
       alive[p.g]--;
@@ -151,7 +155,7 @@ function measuredK() {
   return { mean, err: sd / Math.sqrt(ks.length), n: ks.length };
 }
 
-const diffusionK = (R, nu) => nu * XS.f / (XS.c + XS.f + 0.5 * (J0_ZERO / R) ** 2);
+const diffusionK = (R, nu) => nu * XS.f / (XS.c + XS.f + (J0_ZERO / R) ** 2 / (2 * XS.t));  // D = 1/(2 sigma_t)
 
 // ---------- drawing ----------
 function drawChamber() {
@@ -162,8 +166,9 @@ function drawChamber() {
   ctx.beginPath(); ctx.arc(s / 2, s / 2, Math.min(R, 1e4) * scale, 0, 2 * Math.PI); ctx.stroke();
   ctx.fillStyle = "#9c9c9c"; ctx.font = "16px system-ui, sans-serif"; ctx.textBaseline = "bottom";
   ctx.fillRect(20, s - 20, scale, 3);
-  ctx.fillText("1 mean free path", 20, s - 26);
-  ctx.textAlign = "right"; ctx.fillText(`R = ${R} mean free paths`, s - 20, s - 18); ctx.textAlign = "left";
+  const unit = Math.abs(XS.t - 1) < 1e-9 ? "mean free path" : "U-235 mean free path";  // equal atoms changes sigma_t
+  ctx.fillText(`1 ${unit}`, 20, s - 26);
+  ctx.textAlign = "right"; ctx.fillText(`R = ${R} ${unit}s`, s - 20, s - 18); ctx.textAlign = "left";
   for (let c = 0; c < COLORS.length; c++) {
     ctx.fillStyle = COLORS[c];
     ctx.beginPath();
@@ -229,15 +234,18 @@ function showFuel() {
   const f = $("fuel").value;
   $("fuelNote").textContent = f === "generic" ? "The project's default numbers, close to uranium-235."
     : f === "custom" ? "ν comes from the slider; the other numbers stay those of the last fuel chosen."
-    : `η = ${XS.eta.toFixed(2)} neutrons released per neutron the fuel absorbs (${f} makes 60% of all absorptions).`;
+    : `η = ${XS.eta.toFixed(2)} neutrons released per neutron the fuel absorbs. The fuel makes ${Math.round(100 * XS.share)}% of all absorptions` +
+      ($("equalAtoms").checked ? `, and its mean free path is ${(1 / XS.t).toFixed(2)} of U-235's.` : " (equal absorption rate).");
 }
-$("fuel").addEventListener("change", () => {
+function chooseFuel() {
   if ($("fuel").value !== "custom") {
-    XS = fuelXS($("fuel").value);
+    XS = fuelXS($("fuel").value, $("equalAtoms").checked);
     $("nu").value = XS.nu; $("nuOut").textContent = $("nu").value;
   }
   showFuel(); reset(); updateStats();
-});
+}
+$("fuel").addEventListener("change", chooseFuel);
+$("equalAtoms").addEventListener("change", chooseFuel);
 $("nu").addEventListener("input", () => { if ($("fuel").value !== "custom") { $("fuel").value = "custom"; showFuel(); } });
 showFuel();
 $("restart").onclick = () => { reset(); updateStats(); };
