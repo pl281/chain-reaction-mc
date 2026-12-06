@@ -4,7 +4,8 @@ import pytest
 from scipy import stats
 
 from chain_mc import (FISSION, FUEL_ABSORPTION, ISOTOPES, OTHER_ABSORPTION, Material, batch_means_error,
-                      diffusion_critical_radius, diffusion_k, dominance_ratio, fuel, k_eff, transport, transport_k)
+                      REFLECTOR, diffusion_critical_radius, diffusion_k, dominance_ratio, fuel, k_eff,
+                      reflected_diffusion_k, transport, transport_k)
 from fuel_threshold import threshold
 from growth import SPEED, alpha_mc
 from sweep_radius import critical_radius
@@ -105,3 +106,22 @@ def test_critical_radius_finds_the_crossing_and_refuses_no_bracket():
     assert np.isclose(rc, 4.48) and 0 < err < 0.05
     with pytest.raises(ValueError):
         critical_radius(r, k - 0.2, np.full(5, 0.001))  # all below 1
+
+
+def test_black_reflector_is_exactly_a_bare_disk():
+    # A ring that absorbs every neutron that collides in it loses them just as leaking does; with equal sigma_t
+    # and the same random numbers the generations must be identical, not just statistically equal.
+    black = Material(sigma_s=0.0, sigma_c=1.0, sigma_f=0.0, nu=0.0)
+    _, _, bare = k_eff(3.0, MAT, n=2_000, generations=30, skip=10, seed=8)
+    _, _, ringed = k_eff(5.0, MAT, n=2_000, generations=30, skip=10, seed=8, core_radius=3.0, reflector=black)
+    assert np.array_equal(bare, ringed)
+
+
+def test_reflector_raises_k_and_matches_diffusion_trend():
+    # A scattering ring returns some leaking neutrons, so k rises with its thickness, in simulation and theory
+    k_bare, e_bare, _ = k_eff(3.0, MAT, n=5_000, seed=9)
+    k_refl, e_refl, _ = k_eff(5.0, MAT, n=5_000, seed=10, core_radius=3.0, reflector=REFLECTOR)
+    assert k_refl - k_bare > 4 * np.hypot(e_bare, e_refl)
+    ks = [reflected_diffusion_k(3.0, 3.0 + t, MAT, REFLECTOR, 0.87) for t in (0, 1, 2, 4, 1e6)]
+    assert np.isclose(ks[0], diffusion_k(3.0, MAT, 0.87)) and np.all(np.diff(ks) > 0)
+    assert np.isclose(ks[-1], reflected_diffusion_k(3.0, np.inf, MAT, REFLECTOR, 0.87))

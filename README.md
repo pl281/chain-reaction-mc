@@ -50,6 +50,7 @@ How big must a disk of fuel be before a neutron chain reaction sustains itself? 
 - How fast the simulation settles, predicted from the dominance ratio, and where diffusion theory fails for that.
 - The minimum amount of each fuel below which no disk, however large, can sustain a chain reaction.
 - The growth rate in time, α, and how it follows from k.
+- How much fuel a reflector ring around the disk saves, against two-region diffusion theory.
 - An interactive browser animation of the chain reaction, with a fuel selector.
 
 ## The physics
@@ -86,6 +87,7 @@ The default material, per unit length, is Σs = 0.6, Σc = 0.2, Σf = 0.2 and ν
 | Finite disk | k below k∞ | yes |
 | Growth rate in time, no leakage (`growth.py`) | α = v(νΣf − Σa) = 0.2 per second | 0.2003 ± 0.0004 (12 seeds) |
 | Exact 2D transport formula, large disk (R = 200) | equals diffusion theory | within 0.01% |
+| Reflector ring that absorbs everything (`test_black_reflector_is_exactly_a_bare_disk`) | identical to a bare disk of the fuel's radius | identical, generation by generation |
 | Each fuel (U-233, U-235, Pu-239), no leakage, both comparisons | k∞ = η × fuel share: 1.382, 1.253, 1.268 (equal absorption rate); 1.287, 1.253, 1.460 (equal atoms) | within 4σ |
 
 ## Results
@@ -215,6 +217,27 @@ The script predicts the critical radius with the exact transport formula, its ex
 
 ![growth](results/growth.png)
 
+**A reflector ring.** Real cores are surrounded by a reflector, a layer of material such as water or graphite that scatters neutrons but hardly absorbs them. Some neutrons that would have leaked are scattered back into the fuel, so less fuel is needed. `reflector.py` surrounds the fuel disk (default material) with a ring of water-like material (`REFLECTOR` in `chain_mc.py`: 98% of collisions scatter, 2% absorb, no fission). For each ring thickness it finds the critical fuel radius by Monte Carlo (five radii around the prediction, same quadratic fit) and by two-region diffusion theory.
+
+- **How the simulation handles two materials.** The reflector has the same total cross section as the fuel, so a neutron's flight is the same whichever region it crosses; only what happens at the collision point depends on where that point is. This shortcut avoids tracing flights across the boundary. A test checks the region logic exactly: a ring that absorbs every neutron colliding in it must give exactly the bare disk, because those neutrons are lost just as leaking ones are, and with the same random numbers the generations come out identical.
+- **Two-region diffusion theory.** In the fuel the flux is J₀(Br); in the reflector there is no source, so it is a combination of the modified Bessel functions I₀(κr) and K₀(κr) with κ² = Σa/D, set to zero at the outer edge plus d = 0.87. Flux and current must match at the boundary, which fixes k (`reflected_diffusion_k`).
+
+| Reflector thickness | Critical fuel radius, Monte Carlo | Diffusion | Savings | Fuel needed (bare = 1) |
+|---|---|---|---|---|
+| 0 | 4.456 ± 0.014 | 4.507 | — | 1 |
+| 0.5 | 4.094 ± 0.014 | 4.172 | 0.39 | 0.83 |
+| 1 | 3.754 ± 0.010 | 3.868 | 0.73 | 0.70 |
+| 2 | 3.341 ± 0.007 | 3.450 | 1.14 | 0.56 |
+| 4 | 2.954 ± 0.011 | 3.045 | 1.53 | 0.43 |
+| 8 | 2.726 ± 0.008 | 2.812 | 1.76 | 0.37 |
+
+Savings and fuel needed are relative to the main sweep's bare value, 4.484 ± 0.008; the T = 0 row is an independent check of it (1.7σ low; a rerun with other seeds gave 4.482 ± 0.016). The script also runs T = 3 and 6.
+
+- **A ring 8 mean free paths thick cuts the fuel needed to 37%.** Most of the gain comes from the first 2 mean free paths. The reflector absorbs so little that neutrons wander about 5 mean free paths in it (1/κ) before being absorbed, so thicker rings keep helping, more slowly.
+- **Diffusion theory gets the trend but puts the critical radius 0.08–0.11 too large** (about 3%), against 0.02–0.05 for the bare disk. So it overestimates the fuel needed by about 5%. To find out whether this is a fault of the simulation or of diffusion, a much larger core was tested (a more dilute fuel, k∞ = 1.0625, bare critical radius 9.9). There diffusion agrees with Monte Carlo to 0.3% with a 4-mean-free-path reflector, within the error bar. So the gap is diffusion's: near the boundary between two very different materials, and in a fuel disk only about 3 mean free paths across, the neutrons' directions are far from the nearly even spread diffusion assumes.
+
+![reflector](results/reflector.png)
+
 ## Interactive visualisation
 
 `docs/index.html` is a single-file browser animation with no installs and no internet needed. Open it in any browser. Each dot is a neutron, coloured by its generation. A **fuel selector** switches between the generic default, U-233, U-235 and Pu-239 (the same mixtures as `compare_fuels.py`), and shows each fuel's η and share of absorptions. A **Same number of fuel atoms as U-235** checkbox switches from equal absorption rate to equal atoms, as in the second comparison. Moving the ν slider switches the selector to Custom. The sliders set the disk radius, ν, the starting number of neutrons and the playback speed. The page also shows a live plot of the neutron count on a log scale and the k it measures from finished generations.
@@ -272,9 +295,10 @@ python compare_fuels.py    # about 40 s
 python settling.py         # needs the sweep's CSV, about 25 s
 python fuel_threshold.py   # needs the sweep's CSV, about 15 s
 python growth.py           # needs the sweep's CSV, about 6 s
+python reflector.py        # needs the sweep's CSV, about 25 s
 ```
 
-The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_vs_radius.png`. The other scripts write `results/extrapolation_fit.png`, `results/k_per_generation.png`, `results/error_vs_n.png` (+ `.csv`), `results/error_check.png`, `results/fuel_comparison.png` (+ `.csv`), `results/settling.png`, `results/fuel_threshold.png` and `results/growth.png`. Every run is seeded, so it reproduces exactly.
+The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_vs_radius.png`. The other scripts write `results/extrapolation_fit.png`, `results/k_per_generation.png`, `results/error_vs_n.png` (+ `.csv`), `results/error_check.png`, `results/fuel_comparison.png` (+ `.csv`), `results/settling.png`, `results/fuel_threshold.png`, `results/growth.png` and `results/reflector.png` (+ `.csv`). Every run is seeded, so it reproduces exactly.
 
 ## Quality check: what could skew the data
 
@@ -301,4 +325,5 @@ Not changed:
 
 - The simulation is 2D ("flatland"), not a real 3D cylinder, so the numbers are not those of a real reactor. The method is the same as in real reactor codes.
 - There is one neutron energy group, and scattering is isotropic.
+- The reflector has the same total cross section as the fuel, so flights never need tracing across the boundary. A real reflector differs in both scattering and absorption. The animation has no reflector.
 - Error bars use batch means with the c₄ correction. They are 1–2% too small because blocks of 10 generations miss a little of the correlation (see `error_check.py` above).

@@ -12,6 +12,7 @@ Monte Carlo neutron chain reaction in a 2D disk of fuel. A computational methods
 - `settling.py`: how fast power iteration settles vs the dominance ratio (diffusion and the exact transport formula `transport_k`).
 - `fuel_threshold.py`: critical radius as the fuel is diluted (`fuel(name, True, amount)`), down to the k_inf = 1 threshold.
 - `growth.py`: time-dependent simulation, growth rate alpha per second vs k. Speed 2 mfp/s, as in the animation.
+- `reflector.py`: critical fuel radius vs reflector ring thickness (`k_eff(..., core_radius, reflector)`, `REFLECTOR`, `reflected_diffusion_k`). The reflector must have the fuel's sigma_t.
 - `error_vs_n.py`, `error_check.py`: how the error shrinks with N, and whether reported error bars are honest.
 - `docs/index.html`: interactive animation, served by GitHub Pages from `docs/`.
 - `VIDEO_NOTES.md`: local log of decisions and results for the final video, kept out of Git (.gitignore). Append to it when a result changes.
@@ -22,6 +23,7 @@ Monte Carlo neutron chain reaction in a 2D disk of fuel. A computational methods
 - Settling and error check (about 5 s): `python generations.py`
 - Fuel comparison (about 40 s): `python compare_fuels.py`
 - Settling, fuel threshold, growth (about 25 s, 15 s, 6 s; read the sweep's CSV): `python settling.py`, `python fuel_threshold.py`, `python growth.py`
+- Reflector (about 25 s, reads the sweep's CSV): `python reflector.py`
 - Error vs N (about 50 s, rerun only if `k_eff` changes): `python error_vs_n.py`
 - Error-bar check (about 3.5 min, ask before running): `python error_check.py`
 
