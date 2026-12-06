@@ -2,8 +2,8 @@
 import numpy as np
 from scipy import stats
 
-from chain_mc import (FISSION, FUEL_ABSORPTION, ISOTOPES, Material, batch_means_error, diffusion_critical_radius,
-                      diffusion_k, fuel, k_eff, transport)
+from chain_mc import (FISSION, FUEL_ABSORPTION, ISOTOPES, OTHER_ABSORPTION, Material, batch_means_error,
+                      diffusion_critical_radius, diffusion_k, fuel, k_eff, transport)
 
 MAT = Material()
 
@@ -58,13 +58,17 @@ def test_batch_means_error_is_unbiased_on_average():
 
 
 def test_fuel_k_inf_is_eta_times_fuel_share():
-    # k_inf = eta * (fuel absorption / total absorption), and the simulation must reproduce it for each fuel
-    for i, (name, (nu, sf, sc)) in enumerate(ISOTOPES.items()):
-        mat = fuel(name)
-        assert np.isclose(mat.sigma_t, 1.0)
-        assert np.isclose(mat.k_inf, nu * sf / (sf + sc) * FUEL_ABSORPTION / mat.sigma_a)
-        k, err, _ = k_eff(np.inf, mat, n=5_000, seed=10 + i)
-        assert abs(k - mat.k_inf) < 4 * err, (name, k, err, mat.k_inf)
+    # k_inf = eta * (fuel absorption / total absorption), and the simulation must reproduce it for each fuel.
+    # Equal atoms: the fuel absorbs in proportion to its sigma_a, so Pu-239 (largest sigma_a) wins most neutrons.
+    sa = {name: sf + sc for name, (_, sf, sc) in ISOTOPES.items()}
+    for j, equal_atoms in enumerate((False, True)):
+        for i, (name, (nu, sf, sc)) in enumerate(ISOTOPES.items()):
+            mat = fuel(name, equal_atoms)
+            fuel_absorption = FUEL_ABSORPTION * (sa[name] / sa["U-235"] if equal_atoms else 1)
+            assert np.isclose(mat.sigma_a, fuel_absorption + OTHER_ABSORPTION)
+            assert np.isclose(mat.k_inf, nu * sf / (sf + sc) * fuel_absorption / mat.sigma_a)
+            k, err, _ = k_eff(np.inf, mat, n=5_000, seed=10 + 3 * j + i)
+            assert abs(k - mat.k_inf) < 4 * err, (name, equal_atoms, k, err, mat.k_inf)
 
 
 def test_diffusion_critical_radius_gives_k_one():

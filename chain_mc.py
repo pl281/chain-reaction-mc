@@ -38,16 +38,22 @@ ISOTOPES = {"U-233": (2.50, 531.3, 45.26), "U-235": (2.44, 585.1, 98.71), "Pu-23
 FUEL_ABSORPTION, OTHER_ABSORPTION = 0.24, 0.16  # per unit length; with sigma_s = 0.6, sigma_t = 1
 
 
-def fuel(isotope):
-    """Fuel mixture with the same scattering and absorption rates for every isotope.
+def fuel(isotope, equal_atoms=False):
+    """Fuel mixture with the same scattering and the same other absorbers for every isotope.
 
-    Only nu and the share of fuel absorptions that cause fission change, so the comparison isolates
-    eta = nu * sigma_f / (sigma_f + sigma_c). Absorption in everything else counts as capture.
+    Default: the fuel also absorbs at the same rate, so only nu and the share of fuel absorptions that
+    cause fission change. That isolates eta = nu * sigma_f / (sigma_f + sigma_c).
+    equal_atoms: the same number of fuel atoms as the U-235 mixture instead, so the fuel's absorption
+    scales with the isotope's sigma_a. Lengths stay in mean free paths of the U-235 mixture.
+    Absorption in everything else counts as capture.
     """
     nu, sf, sc = ISOTOPES[isotope]
     p = sf / (sf + sc)
-    return Material(sigma_s=0.6, sigma_c=FUEL_ABSORPTION * (1 - p) + OTHER_ABSORPTION,
-                    sigma_f=FUEL_ABSORPTION * p, nu=nu)
+    absorption = FUEL_ABSORPTION
+    if equal_atoms:
+        _, sf5, sc5 = ISOTOPES["U-235"]
+        absorption *= (sf + sc) / (sf5 + sc5)
+    return Material(sigma_s=0.6, sigma_c=absorption * (1 - p) + OTHER_ABSORPTION, sigma_f=absorption * p, nu=nu)
 
 
 def uniform_disk(n, radius, rng):
