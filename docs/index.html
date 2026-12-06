@@ -85,11 +85,21 @@ function fuelXS(name, equalAtoms) {
   return { s: 0.6, c: a * (1 - p) + 0.16, f: a * p, t: 0.76 + a, nu, eta: nu * p, share: a / (a + 0.16) };
 }
 let XS = GENERIC;
-const CAP = 2500, BASE_SPEED = 2, SKIP = 10, J0_ZERO = 2.404825557695773;
+const CAP = 2500, MIN_POP = 200, BASE_SPEED = 2, J0_ZERO = 2.404825557695773, J0_ZERO2 = 5.520078110286311, D_TRANSPORT = 0.764;
+
+// Generations to discard: the centre start's extra shapes shrink by the dominance ratio k(mode 2)/k(mode 1)
+// per generation (exact 2D transport formula, as chain_mc.transport_k; see settling.py). Discard until 100x
+// smaller: 10 at R = 5, about 29 at R = 12. At least 10, and at most 60 for huge test disks.
+function skipFor(R) {
+  const d = D_TRANSPORT / XS.t;
+  const kT = zero => 1 / (XS.t * Math.sqrt(1 + (zero / (R + d) / XS.t) ** 2) - XS.s);  // nu sigma_f cancels
+  const rho = kT(J0_ZERO2) / kT(J0_ZERO);
+  return Math.min(60, Math.max(10, Math.ceil(Math.log(0.01) / Math.log(rho))));
+}
 const COLORS = ["#ec4647", "#f2a600", "#0aac23", "#00b894", "#338ced", "#9887ef", "#ee7fac", "#f47230"];
 const $ = id => document.getElementById(id);
 
-let R, nu, neutrons, W, t, born, alive, done, kList, hist, paused = false;
+let R, nu, neutrons, W, t, born, alive, done, kList, hist, skip, paused = false;
 
 function newNeutron(x, y, g) {
   const a = Math.random() * 2 * Math.PI;
@@ -102,7 +112,7 @@ function reset(opts = {}) {
   R = opts.R ?? +$("radius").value;
   nu = opts.nu ?? +$("nu").value;
   const n0 = opts.n0 ?? +$("start").value;
-  W = 1; t = 0; born = []; alive = []; done = 0; kList = []; hist = [];
+  W = 1; t = 0; born = []; alive = []; done = 0; kList = []; hist = []; skip = skipFor(R);
   neutrons = [];
   for (let i = 0; i < n0; i++) neutrons.push(newNeutron(0, 0, 0));
 }
@@ -143,14 +153,16 @@ function step(dt) {
   }
   // Generation g is finished once none of it is left: k_g = born[g+1] / born[g]
   while (done < born.length && alive[done] === 0) {
-    kList.push((born[done + 1] || 0) / born[done]);
+    kList.push({ k: (born[done + 1] || 0) / born[done], n: born[done] });
     done++;
   }
   if (!hist.length || t - hist[hist.length - 1][0] >= 0.1) hist.push([t, neutrons.length * W]);
 }
 
 function measuredK() {
-  const ks = kList.slice(SKIP);
+  // Only generations of MIN_POP+ neutrons: a handful of neutrons gives ratios of mostly 0 or 2-3, and a run that
+  // dies out stops right after its low ones, so averaging tiny generations reads k low (R = 4.5, 10 neutrons: 0.91).
+  const ks = kList.slice(skip).filter(e => e.n >= MIN_POP).map(e => e.k);
   if (ks.length < 2) return null;
   const mean = ks.reduce((a, b) => a + b, 0) / ks.length;
   const sd = Math.sqrt(ks.reduce((a, b) => a + (b - mean) ** 2, 0) / (ks.length - 1));
@@ -215,7 +227,9 @@ function updateStats() {
   $("sTime").textContent = t.toFixed(1) + " s";
   $("sPop").textContent = fmt(neutrons.length * W);
   $("sGen").textContent = done;
-  $("sK").textContent = k ? `${k.mean.toFixed(3)} ± ${k.err.toFixed(3)}` : "waiting…";
+  $("sK").textContent = k ? `${k.mean.toFixed(3)} ± ${k.err.toFixed(3)}`
+    : !neutrons.length ? "too few neutrons to measure"
+    : `waiting (first ${skip} generations discarded, then ${MIN_POP}+ neutrons per generation)`;
   $("sKd").textContent = kd.toFixed(3);
   $("sKinf").textContent = kinf.toFixed(3);
   $("status").textContent = !neutrons.length ? "Chain reaction died out"
@@ -263,7 +277,7 @@ function frame(now) {
 }
 reset(); updateStats();
 requestAnimationFrame(frame);
-window.sim = { reset, step, measuredK, diffusionK, get state() { return { t, n: neutrons.length, W, done }; } };
+window.sim = { reset, step, measuredK, diffusionK, skipFor, get state() { return { t, n: neutrons.length, W, done, skip }; } };
 </script>
 </body>
 </html>
