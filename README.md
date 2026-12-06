@@ -12,6 +12,25 @@ How big must a disk of fuel be before a neutron chain reaction sustains itself? 
 
 **The question.** A lump of fissile fuel holds a balance. Each fission releases new neutrons that can cause more fissions. Neutrons near the surface, though, can escape before they do. A small lump leaks too many and the reaction dies out. A large one keeps enough inside that each generation is bigger than the last. Somewhere in between is the **critical size**. The project finds that size for a disk of fuel and explains why it comes out where it does.
 
+**The fuel: uranium-235.** The model stands in for uranium reactor fuel, where the chain reaction runs on the isotope uranium-235 (U-235).
+- **Why U-235.** It is the only *fissile* isotope found in nature, meaning even a slow neutron can split it. Natural uranium is only 0.72% U-235, and the rest is mostly U-238. Reactor fuel is enriched to about 3–5% U-235.
+- **One fission.** A neutron is absorbed and forms U-236, which splits into two lighter nuclei and releases 2–3 new neutrons and about 200 MeV of energy. One common split:
+
+  n + ²³⁵U → ²³⁶U* → ¹⁴¹Ba + ⁹²Kr + 3n
+
+  Other splits release 2 neutrons, which is why the average ν is not a whole number.
+- **How the model's numbers map onto the fuel:**
+
+  | Model | Value | Meaning in uranium fuel |
+  |---|---|---|
+  | ν | 2.5 | Neutrons released per U-235 fission. The measured value for slow neutrons is about 2.43. |
+  | Σf | 0.2 | Absorptions in U-235 that cause fission. |
+  | Σc | 0.2 | Absorptions that don't cause fission: capture in U-235 itself, in U-238 and in the surrounding material. |
+  | Σs | 0.6 | Scattering, mostly off U-238 and the surrounding material. It only changes the neutron's direction. |
+
+  Pure U-235 fissions on about 86% of the slow neutrons it absorbs; the other 14% are captured. Here only 50% of absorptions are fissions, because every other absorber in the fuel is lumped into Σc. The result is k∞ = 1.25: comfortably above 1, the way fresh reactor fuel is, but far below pure U-235 metal.
+- **What the numbers are not.** They are illustrative, not measured nuclear data. Real cross sections change enormously with neutron speed, and the one-group model averages that away. A real reactor is also a lattice of fuel rods in coolant, not a uniform disk. So lengths are given in mean free paths rather than centimetres, and the critical radius is not the size of any real reactor. What carries over is the method and the physics of the balance between production and leakage.
+
 **Where the idea came from.** It started from a popular animation of a circular chamber, where one ball splits into more balls, generation after generation, until the chamber fills. That is a chain reaction drawn as a picture. This project puts real physics behind the picture: random flight distances, three possible collision outcomes, and leakage through the edge.
 
 **Why it needs a computer.** Each neutron follows a random path: how far it flies, which way it turns, and what happens when it hits a nucleus. Leakage depends on the whole shape of those paths, so there is no exact formula for k in a finite disk. Monte Carlo simulation follows many individual neutrons and averages them. Its result can then be judged against:
@@ -20,7 +39,7 @@ How big must a disk of fuel be before a neutron chain reaction sustains itself? 
 
 **Scope and simplifications.**
 - The problem is 2D ("flatland"). Neutrons move in a plane, so a disk plays the role of a sphere, and Bessel function J₀ takes the place of the sphere's sin(x)/x.
-- There is one neutron energy group, with made-up cross sections chosen so that lengths are in mean free paths. The method is real, but the material isn't any specific fuel.
+- There is one neutron energy group, with illustrative uranium-fuel cross sections (see *The fuel* above) chosen so that lengths are in mean free paths.
 - Time is not modelled. The project computes k, the growth per generation, not how a reactor's power changes from second to second.
 
 **What the project delivers.**

@@ -10,7 +10,7 @@ Monte Carlo neutron chain reaction in a 2D disk of fuel. A computational methods
 - `generations.py`: how k settles per generation, and how correlated generations are.
 - `error_vs_n.py`, `error_check.py`: how the error shrinks with N, and whether reported error bars are honest.
 - `docs/index.html`: interactive animation, served by GitHub Pages from `docs/`.
-- `VIDEO_NOTES.md`: log of decisions and results for the final video. Append to it when a result changes.
+- `VIDEO_NOTES.md`: local log of decisions and results for the final video, kept out of Git (.gitignore). Append to it when a result changes.
 
 ## Commands
 - Tests (about 2 s): `python -m pytest -q`
