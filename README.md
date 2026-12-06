@@ -46,7 +46,7 @@ How big must a disk of fuel be before a neutron chain reaction sustains itself? 
 - The critical radius from simulation, with honest error bars.
 - The diffusion-theory comparison, including a fitted extrapolation distance.
 - Checks of how the simulation settles and how its error scales with the number of neutrons.
-- A comparison of three fissile fuels (U-233, U-235, Pu-239), showing that η, not ν, sets the critical size.
+- A comparison of three fissile fuels (U-233, U-235, Pu-239), at equal absorption rate and at equal atoms. It shows that η, not ν, decides at equal absorption, and that the ranking changes once the fuel's absorption strength counts.
 - An interactive browser animation of the chain reaction, with a fuel selector.
 
 ## The physics
@@ -81,7 +81,7 @@ The default material, per unit length, is Σs = 0.6, Σc = 0.2, Σf = 0.2 and ν
 | Fission switched off: distance travelled before absorption | Exponential with rate Σa (the decay law) | KS test passes |
 | Error estimate on a correlated test series | True variance of the mean | batch means 0.96×, old std/√n 0.53× |
 | Finite disk | k below k∞ | yes |
-| Each fuel (U-233, U-235, Pu-239), no leakage | k∞ = 0.6 η = 1.382, 1.253, 1.268 | within 4σ |
+| Each fuel (U-233, U-235, Pu-239), no leakage, both comparisons | k∞ = η × fuel share: 1.382, 1.253, 1.268 (equal absorption rate); 1.287, 1.253, 1.460 (equal atoms) | within 4σ |
 
 ## Results
 
@@ -119,9 +119,11 @@ The default material, per unit length, is Σs = 0.6, Σc = 0.2, Σf = 0.2 and ν
 
 ![error vs N](results/error_vs_n.png)
 
-**Comparing three fissile fuels.** `compare_fuels.py` puts uranium-233, uranium-235 and plutonium-239 into the same fuel mixture and runs the radius sweep for each.
-- **What changes and what doesn't.** Scattering and the absorption rate are the same for every fuel: the fuel makes 60% of all absorptions and everything else the other 40%. Only two isotope numbers change: ν, and the share of the fuel's absorptions that cause fission. Both come from real slow-neutron data, using JENDL-4.0 cross sections at 0.0253 eV and standard thermal ν values (`ISOTOPES` in `chain_mc.py`). So any difference between the curves comes from the isotope alone.
-- **The number that matters is η**, the neutrons released per neutron the fuel absorbs: η = ν × σf / (σf + σc). In this mixture k∞ = 0.6 η.
+**Comparing three fissile fuels.** `compare_fuels.py` puts uranium-233, uranium-235 and plutonium-239 into the same fuel mixture and runs the radius sweep for each, in two ways. Each isotope's data is real slow-neutron data: JENDL-4.0 cross sections at 0.0253 eV and standard thermal ν values (`ISOTOPES` in `chain_mc.py`). Scattering (0.6) and the absorption in everything other than the fuel (0.16) are the same in every case. All radii are in mean free paths of the U-235 mixture, so the two ways can be compared directly.
+
+The number that matters for each isotope is **η**, the neutrons released per neutron the fuel absorbs: η = ν × σf / (σf + σc). k∞ = η × (the fuel's share of all absorptions).
+
+*1. Equal absorption rate (isolates η).* The fuel absorbs at the same rate (0.24) whatever the isotope, so it always makes 60% of absorptions and k∞ = 0.6 η.
 
 | Fuel | ν | Fission share | η | k∞ (exact) | Critical radius, Monte Carlo | Diffusion (d = 0.87) |
 |---|---|---|---|---|---|---|
@@ -129,16 +131,33 @@ The default material, per unit length, is Σs = 0.6, Σc = 0.2, Σf = 0.2 and ν
 | U-235 | 2.44 | 0.856 | 2.09 | 1.253 | **4.43 ± 0.01** | 4.48 |
 | Pu-239 | 2.88 | 0.734 | 2.11 | 1.268 | **4.31 ± 0.02** | 4.33 |
 
-- **Result.** U-233 goes critical in the smallest disk. Pu-239 releases the most neutrons per fission (2.88), but it captures 27% of the neutrons it absorbs without splitting, so its η is only a little above U-235's. ν alone would predict the wrong order: **η decides the critical size, not ν**.
-- The U-235 row is close to the project's default material (k∞ = 1.25, critical radius 4.47).
-- A test checks that each fuel's simulated k∞ matches η × 0.6 exactly.
-- This compares the isotopes, not real reactors: in a real core each fuel's cross sections also change how far neutrons travel, and they depend strongly on neutron energy.
+U-233 goes critical in the smallest disk. Pu-239 releases the most neutrons per fission (2.88), but it captures 27% of the neutrons it absorbs without splitting, so its η is only a little above U-235's. Ranking by ν would give the wrong order: **η decides, not ν**.
+
+*2. Equal atoms (η plus how strongly the fuel absorbs).* The same number of fuel atoms as the U-235 mixture. Now the fuel absorbs in proportion to its absorption cross section σa = σf + σc: 577 barns for U-233, 684 for U-235 and 1019 for Pu-239. That changes two things:
+- **The fuel's share of absorptions.** A stronger absorber wins more neutrons from the rest of the mixture, which raises k∞.
+- **The mean free path.** More absorption means neutrons travel less far, so a disk of the same size leaks less.
+
+| Fuel | Fuel's share of absorptions | Mean free path (U-235 = 1) | k∞ (exact) | Critical radius, Monte Carlo | Diffusion |
+|---|---|---|---|---|---|
+| U-233 | 0.558 | 1.04 | 1.287 | **4.46 ± 0.02** | 4.48 |
+| U-235 | 0.600 | 1.00 | 1.253 | **4.47 ± 0.02** | 4.48 |
+| Pu-239 | 0.691 | 0.89 | 1.460 | **2.51 ± 0.01** | 2.52 |
+
+**The ranking changes.** With equal atoms, Pu-239 needs a disk only about half the radius of the others, because its large σa beats both other fuels on both effects. U-233 drops from best to level with U-235. Its higher η gives it a higher k∞, but it absorbs less strongly, so its neutrons travel further and more leak. The two effects cancel almost exactly at the critical size: the U-233 and U-235 curves cross close to k = 1.
+
+**What to take from it:** whether one fuel beats another depends on what is held fixed. The isotope's own neutron economy (η) is only part of the story; how strongly it absorbs also sets how far neutrons travel and how many leak.
+
+Notes:
+- The U-235 mixture is identical in both ways, so its two critical radii (4.43 ± 0.01 and 4.47 ± 0.02) come from independent runs of the same thing. They differ by 1.8σ, slightly more than expected but plausible. The default material gives 4.47.
+- In equal-atoms mode the diffusion column uses each mixture's own extrapolation distance, 0.87 of its own mean free paths.
+- A test checks that each fuel's simulated k∞ matches η × the fuel's share, in both ways.
+- This compares isotopes in a one-group model, not real reactors. Real cross sections depend strongly on neutron energy, and in a real core most of the distance a neutron travels is covered while it slows down in the moderator.
 
 ![fuel comparison](results/fuel_comparison.png)
 
 ## Interactive visualisation
 
-`docs/index.html` is a single-file browser animation with no installs and no internet needed. Open it in any browser. Each dot is a neutron, coloured by its generation. A **fuel selector** switches between the generic default, U-233, U-235 and Pu-239 (the same mixtures as `compare_fuels.py`), and shows each fuel's η. Moving the ν slider switches it to Custom. The sliders set the disk radius, ν, the starting number of neutrons and the playback speed. The page also shows a live plot of the neutron count on a log scale and the k it measures from finished generations.
+`docs/index.html` is a single-file browser animation with no installs and no internet needed. Open it in any browser. Each dot is a neutron, coloured by its generation. A **fuel selector** switches between the generic default, U-233, U-235 and Pu-239 (the same mixtures as `compare_fuels.py`), and shows each fuel's η and share of absorptions. A **Same number of fuel atoms as U-235** checkbox switches from equal absorption rate to equal atoms, as in the second comparison. Moving the ν slider switches the selector to Custom. The sliders set the disk radius, ν, the starting number of neutrons and the playback speed. The page also shows a live plot of the neutron count on a log scale and the k it measures from finished generations.
 
 It is an independent JavaScript version of the same physics, so it doubles as a cross-check:
 
@@ -149,7 +168,15 @@ It is an independent JavaScript version of the same physics, so it doubles as a 
 | 5 | 1.029 ± 0.003 | 1.033 ± 0.002 |
 | 8 | 1.146 ± 0.005 | 1.143 ± 0.001 |
 
-The fuel selector agrees too. At radius 6, four runs per fuel give k = 1.206 (U-233), 1.087 (U-235) and 1.105 (Pu-239), with about ±0.006 each, against Python's 1.201, 1.087 and 1.101.
+The fuel selector agrees too. At radius 6, six runs per fuel give:
+
+| Fuel | Equal absorption rate: JavaScript | Python | Equal atoms: JavaScript | Python |
+|---|---|---|---|---|
+| U-233 | 1.203 ± 0.003 | 1.201 | 1.102 ± 0.005 | 1.097 |
+| U-235 | 1.089 ± 0.002 | 1.087 | 1.086 ± 0.004 | 1.087 |
+| Pu-239 | 1.106 ± 0.004 | 1.101 | 1.328 ± 0.008 | 1.315 |
+
+All agree within 2σ. The animation tends to come out slightly high, which fits its start: all neutrons begin at the centre, where they leak less, and it discards only the first 3 generations.
 
 With ν = 0 there is no fission, and in a very large disk the count follows N₀·e^(−Σa·v·t), which is the decay law.
 
@@ -167,7 +194,7 @@ python fit_extrapolation.py  # needs the sweep's CSV, under 1 s
 python generations.py      # about 5 s
 python error_vs_n.py       # about 50 s
 python error_check.py      # about 3.5 min
-python compare_fuels.py    # about 20 s
+python compare_fuels.py    # about 40 s
 ```
 
 The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_vs_radius.png`. The other scripts write `results/extrapolation_fit.png`, `results/k_per_generation.png`, `results/error_vs_n.png` (+ `.csv`) and `results/error_check.png`. Every run is seeded, so it reproduces exactly.
