@@ -109,9 +109,11 @@ function reset(opts = {}) {
 
 function step(dt) {
   const pScatter = XS.s / XS.t, pFissionEnd = (XS.s + XS.f) / XS.t;  // cumulative probabilities
-  const next = [];
-  for (const p of neutrons) {
-    let move = BASE_SPEED * dt;
+  const next = [], queue = neutrons;
+  for (const p of queue) p.move = BASE_SPEED * dt;
+  for (let i = 0; i < queue.length; i++) {  // children join the queue and use the rest of this step
+    const p = queue[i];
+    let move = p.move;
     while (true) {
       const m = Math.min(move, p.d);
       p.x += p.dx * m; p.y += p.dy * m; p.d -= m; move -= m;
@@ -126,7 +128,7 @@ function step(dt) {
       alive[p.g]--;
       if (u < pFissionEnd) {
         const kids = Math.floor(nu) + (Math.random() < nu - Math.floor(nu) ? 1 : 0);
-        for (let i = 0; i < kids; i++) next.push(newNeutron(p.x, p.y, p.g + 1));
+        for (let j = 0; j < kids; j++) queue.push(Object.assign(newNeutron(p.x, p.y, p.g + 1), { move }));
       }
       break;                                                         // captured or fissioned
     }
