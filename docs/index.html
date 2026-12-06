@@ -85,7 +85,7 @@ function fuelXS(name, equalAtoms) {
   return { s: 0.6, c: a * (1 - p) + 0.16, f: a * p, t: 0.76 + a, nu, eta: nu * p, share: a / (a + 0.16) };
 }
 let XS = GENERIC;
-const CAP = 2500, BASE_SPEED = 2, SKIP = 3, J0_ZERO = 2.404825557695773;
+const CAP = 2500, BASE_SPEED = 2, SKIP = 10, J0_ZERO = 2.404825557695773;
 const COLORS = ["#ec4647", "#f2a600", "#0aac23", "#00b894", "#338ced", "#9887ef", "#ee7fac", "#f47230"];
 const $ = id => document.getElementById(id);
 

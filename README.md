@@ -159,24 +159,26 @@ Notes:
 
 `docs/index.html` is a single-file browser animation with no installs and no internet needed. Open it in any browser. Each dot is a neutron, coloured by its generation. A **fuel selector** switches between the generic default, U-233, U-235 and Pu-239 (the same mixtures as `compare_fuels.py`), and shows each fuel's η and share of absorptions. A **Same number of fuel atoms as U-235** checkbox switches from equal absorption rate to equal atoms, as in the second comparison. Moving the ν slider switches the selector to Custom. The sliders set the disk radius, ν, the starting number of neutrons and the playback speed. The page also shows a live plot of the neutron count on a log scale and the k it measures from finished generations.
 
-It is an independent JavaScript version of the same physics, so it doubles as a cross-check:
+It is an independent JavaScript version of the same physics, so it doubles as a cross-check. Each JavaScript value below is the average of 32 runs of 55 generations, starting from 2,500 neutrons at the centre, with the first 10 generations discarded.
 
 | Radius | JavaScript k | Python k |
 |---|---|---|
-| ∞ (exact 1.25) | 1.250 ± 0.008 | 1.2499 ± 0.0004 |
-| 4 | 0.971 ± 0.009 | 0.960 ± 0.002 |
-| 5 | 1.029 ± 0.003 | 1.033 ± 0.002 |
-| 8 | 1.146 ± 0.005 | 1.143 ± 0.001 |
+| ∞ (exact 1.25) | 1.255 ± 0.002 | 1.2499 ± 0.0004 |
+| 4 | 0.963 ± 0.001 | 0.960 ± 0.002 |
+| 5 | 1.035 ± 0.001 | 1.033 ± 0.002 |
+| 8 | 1.147 ± 0.001 | 1.143 ± 0.001 (8 more seeds: 1.1445 ± 0.0005) |
 
-The fuel selector agrees too. At radius 6, six runs per fuel give:
+The fuel selector agrees too. At radius 6:
 
 | Fuel | Equal absorption rate: JavaScript | Python | Equal atoms: JavaScript | Python |
 |---|---|---|---|---|
-| U-233 | 1.203 ± 0.003 | 1.201 | 1.102 ± 0.005 | 1.097 |
-| U-235 | 1.089 ± 0.002 | 1.087 | 1.086 ± 0.004 | 1.087 |
-| Pu-239 | 1.106 ± 0.004 | 1.101 | 1.328 ± 0.008 | 1.315 |
+| U-233 | 1.201 ± 0.002 | 1.201 | 1.099 ± 0.001 | 1.097 |
+| U-235 | 1.086 ± 0.001 | 1.087 | 1.085 ± 0.001 | 1.087 |
+| Pu-239 | 1.101 ± 0.001 | 1.101 | 1.317 ± 0.003 | 1.315 |
 
-All agree within 2σ. The animation tends to come out slightly high, which fits its start: all neutrons begin at the centre, where they leak less, and it discards only the first 3 generations.
+All ten agree within about 2σ. The largest gaps are R = ∞ (2.1σ) and R = 8 (2.2σ against the 8-seed Python value). At R = 8, Python started from the centre with the same 10 generations skipped gives 1.1453 ± 0.0007. So a trace of the start-up effect may remain in large disks, where the neutrons take longest to spread out, but it is about 0.001.
+
+**Why 10 generations are skipped.** All neutrons start at the centre, where they leak less, so the first generations give k too high (at R = 6, generic fuel, generation 1 averages 1.23 against a settled 1.086). It takes about 10 generations to settle, as in `generations.py`. The animation used to skip only 3, which made Pu-239 at equal atoms read 0.014 too high (3.7σ); skipping 10 removed that. The cost is that the measured k appears after about 12 s instead of 5 s at normal speed.
 
 With ν = 0 there is no fission, and in a very large disk the count follows N₀·e^(−Σa·v·t), which is the decay law.
 
