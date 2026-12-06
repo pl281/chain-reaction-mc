@@ -3,7 +3,9 @@ import numpy as np
 from scipy import stats
 
 from chain_mc import (FISSION, FUEL_ABSORPTION, ISOTOPES, OTHER_ABSORPTION, Material, batch_means_error,
-                      diffusion_critical_radius, diffusion_k, fuel, k_eff, transport)
+                      diffusion_critical_radius, diffusion_k, dominance_ratio, fuel, k_eff, transport, transport_k)
+from fuel_threshold import threshold
+from growth import SPEED, alpha_mc
 
 MAT = Material()
 
@@ -73,3 +75,22 @@ def test_fuel_k_inf_is_eta_times_fuel_share():
 
 def test_diffusion_critical_radius_gives_k_one():
     assert np.isclose(diffusion_k(diffusion_critical_radius(MAT), MAT), 1.0)
+
+
+def test_transport_formula_reduces_to_diffusion_and_orders_modes():
+    # Gently curved shapes (large disk): the exact 2D transport formula and diffusion agree
+    assert np.isclose(transport_k(200.0, MAT), diffusion_k(200.0, MAT), rtol=1e-4)
+    # Higher modes are more curved, so they multiply less; the gap closes as the disk grows
+    ratios = [dominance_ratio(r, MAT, k=transport_k) for r in (3.0, 8.0, 20.0)]
+    assert 0 < ratios[0] < ratios[1] < ratios[2] < 1
+
+
+def test_fuel_threshold_gives_k_inf_one():
+    for name in ISOTOPES:
+        assert np.isclose(fuel(name, True, threshold(name)).k_inf, 1.0)
+
+
+def test_growth_rate_with_no_leakage_is_exact():
+    # Time-dependent simulation: n(t) ~ exp(alpha t) with alpha = v (nu sigma_f - sigma_a) = 0.2 per second
+    a, err, _ = alpha_mc(np.inf, MAT, seed=7)
+    assert abs(a - SPEED * (MAT.nu * MAT.sigma_f - MAT.sigma_a)) < 4 * err, (a, err)

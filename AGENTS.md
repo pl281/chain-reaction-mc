@@ -9,6 +9,9 @@ Monte Carlo neutron chain reaction in a 2D disk of fuel. A computational methods
 - `fit_extrapolation.py`: fits the diffusion extrapolation distance to the sweep's CSV.
 - `generations.py`: how k settles per generation, and how correlated generations are.
 - `compare_fuels.py`: U-233 vs U-235 vs Pu-239 in the same mixture, at equal absorption rate and at equal atoms (`fuel(name, equal_atoms)` and `ISOTOPES` in `chain_mc.py`; the JS copies them).
+- `settling.py`: how fast power iteration settles vs the dominance ratio (diffusion and the exact transport formula `transport_k`).
+- `fuel_threshold.py`: critical radius as the fuel is diluted (`fuel(name, True, amount)`), down to the k_inf = 1 threshold.
+- `growth.py`: time-dependent simulation, growth rate alpha per second vs k. Speed 2 mfp/s, as in the animation.
 - `error_vs_n.py`, `error_check.py`: how the error shrinks with N, and whether reported error bars are honest.
 - `docs/index.html`: interactive animation, served by GitHub Pages from `docs/`.
 - `VIDEO_NOTES.md`: local log of decisions and results for the final video, kept out of Git (.gitignore). Append to it when a result changes.
@@ -18,6 +21,7 @@ Monte Carlo neutron chain reaction in a 2D disk of fuel. A computational methods
 - Main result (about 4 s): `python sweep_radius.py`, then `python fit_extrapolation.py` (reads its CSV)
 - Settling and error check (about 5 s): `python generations.py`
 - Fuel comparison (about 40 s): `python compare_fuels.py`
+- Settling, fuel threshold, growth (about 25 s, 15 s, 6 s; read the sweep's CSV): `python settling.py`, `python fuel_threshold.py`, `python growth.py`
 - Error vs N (about 50 s, rerun only if `k_eff` changes): `python error_vs_n.py`
 - Error-bar check (about 3.5 min, ask before running): `python error_check.py`
 

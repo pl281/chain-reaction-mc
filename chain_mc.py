@@ -5,7 +5,7 @@ With the default material sigma_t = 1, so every length is in mean free paths.
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.special import gammaln
+from scipy.special import gammaln, jn_zeros
 
 J0_ZERO = 2.404825557695773  # first zero of the Bessel function J0
 LEAK, CAPTURE, FISSION = 1, 2, 3
@@ -38,18 +38,19 @@ ISOTOPES = {"U-233": (2.50, 531.3, 45.26), "U-235": (2.44, 585.1, 98.71), "Pu-23
 FUEL_ABSORPTION, OTHER_ABSORPTION = 0.24, 0.16  # per unit length; with sigma_s = 0.6, sigma_t = 1
 
 
-def fuel(isotope, equal_atoms=False):
+def fuel(isotope, equal_atoms=False, amount=1.0):
     """Fuel mixture with the same scattering and the same other absorbers for every isotope.
 
     Default: the fuel also absorbs at the same rate, so only nu and the share of fuel absorptions that
     cause fission change. That isolates eta = nu * sigma_f / (sigma_f + sigma_c).
     equal_atoms: the same number of fuel atoms as the U-235 mixture instead, so the fuel's absorption
     scales with the isotope's sigma_a. Lengths stay in mean free paths of the U-235 mixture.
+    amount scales the number of fuel atoms (1 = the reference mixture), e.g. to dilute the fuel.
     Absorption in everything else counts as capture.
     """
     nu, sf, sc = ISOTOPES[isotope]
     p = sf / (sf + sc)
-    absorption = FUEL_ABSORPTION
+    absorption = FUEL_ABSORPTION * amount
     if equal_atoms:
         _, sf5, sc5 = ISOTOPES["U-235"]
         absorption *= (sf + sc) / (sf5 + sc5)
@@ -142,13 +143,34 @@ def k_eff(radius, mat=Material(), n=10_000, generations=120, skip=20, seed=0, ce
     return active.mean(), batch_means_error(active, batch), ks
 
 
-def diffusion_k(radius, mat=Material(), d=0.0):
+def diffusion_k(radius, mat=Material(), d=0.0, mode=1):
     """One-group 2D diffusion theory (D = 1 / (2 sigma_t)).
 
     The flux is set to zero at radius + d, where d is the extrapolation distance (0 = at the edge).
+    mode 1 is the fundamental shape J0(2.405 r / (R + d)); mode n uses the n-th zero of J0 and has n - 1
+    rings where the flux changes sign. Only mode 1 is a physical flux; the others set how fast it settles.
     """
     D = 1.0 / (2.0 * mat.sigma_t)
-    return mat.nu * mat.sigma_f / (mat.sigma_a + D * (J0_ZERO / (radius + d)) ** 2)
+    zero = J0_ZERO if mode == 1 else jn_zeros(0, mode)[-1]
+    return mat.nu * mat.sigma_f / (mat.sigma_a + D * (zero / (radius + d)) ** 2)
+
+
+def transport_k(radius, mat=Material(), d=0.0, mode=1):
+    """Exact one-speed 2D transport for a flux shape with buckling B = j_n / (radius + d), as in an infinite medium.
+
+    Averaging a free flight over directions in 2D gives the factor 1 / sqrt(1 + (B / sigma_t)^2), so
+    k = nu sigma_f / (sigma_t sqrt(1 + (B / sigma_t)^2) - sigma_s). Diffusion is its small-B limit; the two
+    differ most for sharply curved shapes. The disk enters only through B, so the edge is still approximate.
+    """
+    zero = J0_ZERO if mode == 1 else jn_zeros(0, mode)[-1]
+    B = zero / (radius + d)
+    return mat.nu * mat.sigma_f / (mat.sigma_t * np.sqrt(1 + (B / mat.sigma_t) ** 2) - mat.sigma_s)
+
+
+def dominance_ratio(radius, mat=Material(), d=0.0, k=diffusion_k):
+    """k of the slowest-dying extra shape over k of the fundamental, from diffusion_k or transport_k:
+    the factor by which a start-up error shrinks each generation of power iteration."""
+    return k(radius, mat, d, mode=2) / k(radius, mat, d)
 
 
 def diffusion_critical_radius(mat=Material()):
