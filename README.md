@@ -240,7 +240,7 @@ Savings and fuel needed are relative to the main sweep's bare value, 4.484 ± 0.
 
 ## Interactive visualisation
 
-`docs/index.html` is a single-file browser animation with no installs and no internet needed. Open it in any browser. Each dot is a neutron, coloured by its generation. A **fuel selector** switches between the generic default, U-233, U-235 and Pu-239 (the same mixtures as `compare_fuels.py`), and shows each fuel's η and share of absorptions. A **Same number of fuel atoms as U-235** checkbox switches from equal absorption rate to equal atoms, as in the second comparison. Moving the ν slider switches the selector to Custom. The sliders set the disk radius, ν, the starting number of neutrons and the playback speed. The page also shows a live plot of the neutron count on a log scale and the k it measures from finished generations.
+`docs/index.html` is a single-file browser animation with no installs and no internet needed. Open it in any browser. Each dot is a neutron, coloured by its generation. A **fuel selector** switches between the generic default, U-233, U-235 and Pu-239 (the same mixtures as `compare_fuels.py`), and shows each fuel's η and share of absorptions. A **Same number of fuel atoms as U-235** checkbox switches from equal absorption rate to equal atoms, as in the second comparison. Moving the ν slider switches the selector to Custom. The sliders set the fuel disk radius, the thickness of a reflector ring around it, ν, the starting number of neutrons and the playback speed. The page also shows a live plot of the neutron count on a log scale and the k it measures from finished generations.
 
 It is an independent JavaScript version of the same physics, so it doubles as a cross-check. Each JavaScript value below is the average of 32 runs starting from 2,500 neutrons at the centre, keeping 45 generations after the discarded ones (10 at R ≤ 5, 17 at R = 8, 11–15 at R = 6 depending on the fuel; see below).
 
@@ -274,6 +274,17 @@ All ten agree within about 2σ of the JavaScript error alone; the Python values 
 | ∞ (exact 0.2) | 0.199 ± 0.001 | 0.200 ± 0.0004 |
 
 The frame length no longer matters, and all agree within about 1.6σ. k is unaffected, because it is counted per generation.
+
+**The reflector ring.** The ring is drawn in blue around the fuel and uses the same material as `reflector.py`: same total cross section as the fuel, 98% of its collisions scatter and 2% absorb, no fission. Each collision is decided by where it happens, and a neutron leaks only past the ring's outer edge. The generations discarded are set by the outer radius (fuel + ring), a shortcut that the checks below show is enough. Starting from 2,500 neutrons at the centre:
+
+| Fuel radius | Ring | JavaScript k | Python k |
+|---|---|---|---|
+| 6 | none | 1.0856 ± 0.0013 | 1.0864 |
+| 3 | 2 | 0.9670 ± 0.0014 | 0.9662 ± 0.0006 |
+| 3 | 6 | 1.0199 ± 0.0009 | 1.0189 ± 0.0004 |
+| 6 | 4 | 1.1480 ± 0.0015 (1.1482 ± 0.0022 discarding 60 generations) | 1.1479 ± 0.0004 |
+
+All agree within about 1.1σ. The 3 + 6 case also shows the reflector's point: a fuel disk of radius 3 alone has k ≈ 0.85, but with the ring it is supercritical. The page's diffusion-theory k is for a bare disk, so it shows a dash when the ring is on.
 
 With ν = 0 there is no fission, and in a very large disk the count follows N₀·e^(−Σa·v·t), which is the decay law.
 
@@ -325,5 +336,5 @@ Not changed:
 
 - The simulation is 2D ("flatland"), not a real 3D cylinder, so the numbers are not those of a real reactor. The method is the same as in real reactor codes.
 - There is one neutron energy group, and scattering is isotropic.
-- The reflector has the same total cross section as the fuel, so flights never need tracing across the boundary. A real reflector differs in both scattering and absorption. The animation has no reflector.
+- The reflector has the same total cross section as the fuel, so flights never need tracing across the boundary. A real reflector differs in both scattering and absorption. The animation's ring uses the same shortcut.
 - Error bars use batch means with the c₄ correction. They are 1–2% too small because blocks of 10 generations miss a little of the correlation (see `error_check.py` above).

@@ -50,8 +50,10 @@
     </select>
     <label class="check"><input id="equalAtoms" type="checkbox"> Same number of fuel atoms as U-235</label>
     <p class="note" id="fuelNote"></p>
-    <label for="radius">Disk radius <output id="radiusOut"></output></label>
+    <label for="radius">Fuel disk radius <output id="radiusOut"></output></label>
     <input id="radius" type="range" min="2" max="12" step="0.5" value="6">
+    <label for="reflector">Reflector ring thickness <output id="reflectorOut"></output></label>
+    <input id="reflector" type="range" min="0" max="8" step="0.5" value="0">
     <label for="nu">Neutrons per fission ν <output id="nuOut"></output></label>
     <input id="nu" type="range" min="0" max="3" step="0.01" value="2.5">
     <label for="start">Starting neutrons <output id="startOut"></output></label>
@@ -65,7 +67,7 @@
       <div class="stat"><span>Neutrons (true count)</span><b id="sPop"></b></div>
       <div class="stat"><span>Generations finished</span><b id="sGen"></b></div>
       <div class="stat"><span>Measured k</span><b id="sK"></b></div>
-      <div class="stat"><span>Diffusion theory k</span><b id="sKd"></b></div>
+      <div class="stat"><span>Diffusion theory k (bare disk)</span><b id="sKd"></b></div>
       <div class="stat"><span>k∞ (no leakage, exact)</span><b id="sKinf"></b></div>
     </div>
     <div id="status" role="status"></div>
@@ -85,6 +87,9 @@ function fuelXS(name, equalAtoms) {
   return { s: 0.6, c: a * (1 - p) + 0.16, f: a * p, t: 0.76 + a, nu, eta: nu * p, share: a / (a + 0.16) };
 }
 let XS = GENERIC;
+// Reflector ring (as chain_mc.REFLECTOR): water-like, 98% of collisions scatter, 2% absorb, no fission, and the
+// same sigma_t as the fuel, so flights need no tracing across the fuel-reflector boundary.
+const REFLECTOR_SCATTER = 0.98;
 const CAP = 2500, MIN_POP = 200, BASE_SPEED = 2, J0_ZERO = 2.404825557695773, J0_ZERO2 = 5.520078110286311, D_TRANSPORT = 0.764;
 
 // Generations to discard: the centre start's extra shapes shrink by the dominance ratio k(mode 2)/k(mode 1)
@@ -99,7 +104,7 @@ function skipFor(R) {
 const COLORS = ["#ec4647", "#f2a600", "#0aac23", "#00b894", "#338ced", "#9887ef", "#ee7fac", "#f47230"];
 const $ = id => document.getElementById(id);
 
-let R, nu, neutrons, W, t, born, alive, done, kList, hist, skip, paused = false;
+let R, Tr, nu, neutrons, W, t, born, alive, done, kList, hist, skip, paused = false;
 
 function newNeutron(x, y, g) {
   const a = Math.random() * 2 * Math.PI;
@@ -110,9 +115,10 @@ function newNeutron(x, y, g) {
 
 function reset(opts = {}) {
   R = opts.R ?? +$("radius").value;
+  Tr = opts.T ?? +$("reflector").value;
   nu = opts.nu ?? +$("nu").value;
   const n0 = opts.n0 ?? +$("start").value;
-  W = 1; t = 0; born = []; alive = []; done = 0; kList = []; hist = []; skip = skipFor(R);
+  W = 1; t = 0; born = []; alive = []; done = 0; kList = []; hist = []; skip = skipFor(R + Tr);  // shortcut: a reflected disk settled like a bare one of the outer radius (checked vs Python)
   neutrons = [];
   for (let i = 0; i < n0; i++) neutrons.push(newNeutron(0, 0, 0));
 }
@@ -127,9 +133,19 @@ function step(dt) {
     while (true) {
       const m = Math.min(move, p.d);
       p.x += p.dx * m; p.y += p.dy * m; p.d -= m; move -= m;
-      if (p.x * p.x + p.y * p.y > R * R) { alive[p.g]--; break; }   // leaked (disk is convex)
+      const r2 = p.x * p.x + p.y * p.y;
+      if (r2 > (R + Tr) ** 2) { alive[p.g]--; break; }               // leaked (disk is convex)
       if (p.d > 0) { next.push(p); break; }                          // still in flight
       const u = Math.random();                                       // collision
+      if (r2 > R * R) {                                              // in the reflector ring: scatter or absorb
+        if (u < REFLECTOR_SCATTER) {
+          const a = Math.random() * 2 * Math.PI;
+          p.dx = Math.cos(a); p.dy = Math.sin(a); p.d = -Math.log(1 - Math.random()) / XS.t;
+          continue;
+        }
+        alive[p.g]--;
+        break;
+      }
       if (u < pScatter) {
         const a = Math.random() * 2 * Math.PI;
         p.dx = Math.cos(a); p.dy = Math.sin(a); p.d = -Math.log(1 - Math.random()) / XS.t;
@@ -174,15 +190,22 @@ const diffusionK = (R, nu) => nu * XS.f / (XS.c + XS.f + (J0_ZERO / R) ** 2 / (2
 // ---------- drawing ----------
 function drawChamber() {
   const cv = $("chamber"), ctx = cv.getContext("2d"), s = cv.width;
-  const scale = 0.46 * s / +$("radius").max;  // fixed scale: a bigger disk is drawn bigger
+  const scale = 0.46 * s / Math.max(+$("radius").max, R + Tr);  // fixed scale (a bigger disk is drawn bigger) unless the ring needs room
   ctx.clearRect(0, 0, s, s);
+  if (Tr > 0) {
+    ctx.fillStyle = "rgba(51, 140, 237, 0.16)";
+    ctx.beginPath(); ctx.arc(s / 2, s / 2, (R + Tr) * scale, 0, 2 * Math.PI); ctx.arc(s / 2, s / 2, R * scale, 0, 2 * Math.PI, true);
+    ctx.fill();
+    ctx.strokeStyle = "#338ced"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(s / 2, s / 2, (R + Tr) * scale, 0, 2 * Math.PI); ctx.stroke();
+  }
   ctx.strokeStyle = "#efefef"; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(s / 2, s / 2, Math.min(R, 1e4) * scale, 0, 2 * Math.PI); ctx.stroke();
   ctx.fillStyle = "#9c9c9c"; ctx.font = "16px system-ui, sans-serif"; ctx.textBaseline = "bottom";
   ctx.fillRect(20, s - 20, scale, 3);
   const unit = Math.abs(XS.t - 1) < 1e-9 ? "mean free path" : "U-235 mean free path";  // equal atoms changes sigma_t
   ctx.fillText(`1 ${unit}`, 20, s - 26);
-  ctx.textAlign = "right"; ctx.fillText(`R = ${R} ${unit}s`, s - 20, s - 18); ctx.textAlign = "left";
+  ctx.textAlign = "right"; ctx.fillText(`R = ${R} ${unit}s` + (Tr > 0 ? ` + ${Tr} reflector` : ""), s - 20, s - 18); ctx.textAlign = "left";
   for (let c = 0; c < COLORS.length; c++) {
     ctx.fillStyle = COLORS[c];
     ctx.beginPath();
@@ -230,7 +253,7 @@ function updateStats() {
   $("sK").textContent = k ? `${k.mean.toFixed(3)} ± ${k.err.toFixed(3)}`
     : !neutrons.length ? "too few neutrons to measure"
     : `waiting (first ${skip} generations discarded, then ${MIN_POP}+ neutrons per generation)`;
-  $("sKd").textContent = kd.toFixed(3);
+  $("sKd").textContent = Tr > 0 ? "— (no reflector in this formula)" : kd.toFixed(3);
   $("sKinf").textContent = kinf.toFixed(3);
   $("status").textContent = !neutrons.length ? "Chain reaction died out"
     : !k ? "Measuring k…"
@@ -240,7 +263,7 @@ function updateStats() {
 }
 
 // ---------- controls & loop ----------
-for (const [id, unit] of [["radius", " mfp"], ["nu", ""], ["start", ""], ["speed", "×"]]) {
+for (const [id, unit] of [["radius", " mfp"], ["reflector", " mfp"], ["nu", ""], ["start", ""], ["speed", "×"]]) {
   const show = () => $(id + "Out").textContent = $(id).value + unit;
   $(id).addEventListener("input", show); show();
   // physics sliders restart the run so the display, k and the plot never mix two settings
@@ -277,7 +300,7 @@ function frame(now) {
 }
 reset(); updateStats();
 requestAnimationFrame(frame);
-window.sim = { reset, step, measuredK, diffusionK, skipFor, get state() { return { t, n: neutrons.length, W, done, skip }; } };
+window.sim = { reset, step, measuredK, diffusionK, skipFor, get state() { return { t, n: neutrons.length, W, done, skip, R, T: Tr }; } };
 </script>
 </body>
 </html>
