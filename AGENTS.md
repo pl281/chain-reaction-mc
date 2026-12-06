@@ -8,6 +8,7 @@ Monte Carlo neutron chain reaction in a 2D disk of fuel. A computational methods
 - `sweep_radius.py`: main result, k vs radius and the critical radius. Writes `results/`.
 - `fit_extrapolation.py`: fits the diffusion extrapolation distance to the sweep's CSV.
 - `generations.py`: how k settles per generation, and how correlated generations are.
+- `compare_fuels.py`: U-233 vs U-235 vs Pu-239 in the same mixture (`fuel()` and `ISOTOPES` in `chain_mc.py`; the JS copies them).
 - `error_vs_n.py`, `error_check.py`: how the error shrinks with N, and whether reported error bars are honest.
 - `docs/index.html`: interactive animation, served by GitHub Pages from `docs/`.
 - `VIDEO_NOTES.md`: local log of decisions and results for the final video, kept out of Git (.gitignore). Append to it when a result changes.
@@ -16,6 +17,7 @@ Monte Carlo neutron chain reaction in a 2D disk of fuel. A computational methods
 - Tests (about 2 s): `python -m pytest -q`
 - Main result (about 4 s): `python sweep_radius.py`, then `python fit_extrapolation.py` (reads its CSV)
 - Settling and error check (about 5 s): `python generations.py`
+- Fuel comparison (about 20 s): `python compare_fuels.py`
 - Error vs N (about 50 s, rerun only if `k_eff` changes): `python error_vs_n.py`
 - Error-bar check (about 3.5 min, ask before running): `python error_check.py`
 
