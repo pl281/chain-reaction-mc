@@ -19,10 +19,11 @@
   label { display:flex; justify-content:space-between; margin:12px 0 4px; color:var(--muted); }
   label output { color:var(--text); font-variant-numeric:tabular-nums; }
   input[type=range] { width:100%; accent-color:var(--accent); }
+  select { width:100%; padding:6px; border-radius:6px; border:1px solid var(--line); background:#262626; color:var(--text); font:inherit; }
   .buttons { display:flex; gap:8px; margin-top:14px; }
   button { flex:1; padding:8px; border-radius:6px; border:1px solid var(--line); background:#262626; color:var(--text); font:inherit; cursor:pointer; }
   button:hover { border-color:var(--accent); }
-  button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .stat { display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid var(--line); }
   .stat b { font-variant-numeric:tabular-nums; font-weight:600; }
   #status { margin-top:12px; padding:8px; border-radius:6px; background:#262626; text-align:center; }
@@ -38,10 +39,19 @@
     <canvas id="plot" width="700" height="290" aria-label="Neutron population against time, log scale"></canvas>
   </section>
   <aside class="panel">
+    <label for="fuel">Fuel</label>
+    <select id="fuel">
+      <option value="generic" selected>Generic (project default)</option>
+      <option value="U-233">Uranium-233</option>
+      <option value="U-235">Uranium-235</option>
+      <option value="Pu-239">Plutonium-239</option>
+      <option value="custom">Custom (set ν yourself)</option>
+    </select>
+    <p class="note" id="fuelNote"></p>
     <label for="radius">Disk radius <output id="radiusOut"></output></label>
     <input id="radius" type="range" min="2" max="12" step="0.5" value="6">
     <label for="nu">Neutrons per fission ν <output id="nuOut"></output></label>
-    <input id="nu" type="range" min="0" max="3" step="0.1" value="2.5">
+    <input id="nu" type="range" min="0" max="3" step="0.01" value="2.5">
     <label for="start">Starting neutrons <output id="startOut"></output></label>
     <input id="start" type="range" min="1" max="100" step="1" value="10">
     <label for="speed">Playback speed <output id="speedOut"></output></label>
@@ -57,12 +67,20 @@
       <div class="stat"><span>k∞ (no leakage, exact)</span><b id="sKinf"></b></div>
     </div>
     <div id="status" role="status"></div>
-    <p class="note">Moving radius, ν or starting neutrons restarts the run. Above 2,500 dots, random neutrons are removed and the rest count for more, so the true count stays correct. Set ν = 0 to see pure exponential decay.</p>
+    <p class="note">Changing the fuel, radius, ν or starting neutrons restarts the run. Above 2,500 dots, random neutrons are removed and the rest count for more, so the true count stays correct. Set ν = 0 to see pure exponential decay.</p>
   </aside>
 </main>
 <script>
-// Same physics as chain_mc.py: sigma_t = 1, scatter 0.6, capture 0.2, fission 0.2.
-const XS = { s: 0.6, c: 0.2, f: 0.2 };
+// Same physics as chain_mc.py: sigma_t = 1. Generic = Material(); the isotopes = chain_mc.fuel().
+// Slow-neutron data: nu, sigma_fission, sigma_capture (barns, JENDL-4.0), as chain_mc.ISOTOPES.
+const ISOTOPES = { "U-233": [2.50, 531.3, 45.26], "U-235": [2.44, 585.1, 98.71], "Pu-239": [2.88, 747.4, 271.5] };
+const GENERIC = { s: 0.6, c: 0.2, f: 0.2, nu: 2.5 };
+function fuelXS(name) {
+  if (!ISOTOPES[name]) return GENERIC;
+  const [nu, sf, sc] = ISOTOPES[name], p = sf / (sf + sc);
+  return { s: 0.6, c: 0.24 * (1 - p) + 0.16, f: 0.24 * p, nu, eta: nu * p };  // fuel = 60% of absorptions
+}
+let XS = GENERIC;
 const CAP = 2500, BASE_SPEED = 2, SKIP = 3, J0_ZERO = 2.404825557695773;
 const COLORS = ["#ec4647", "#f2a600", "#0aac23", "#00b894", "#338ced", "#9887ef", "#ee7fac", "#f47230"];
 const $ = id => document.getElementById(id);
@@ -207,6 +225,21 @@ for (const [id, unit] of [["radius", " mfp"], ["nu", ""], ["start", ""], ["speed
   // physics sliders restart the run so the display, k and the plot never mix two settings
   if (id !== "speed") $(id).addEventListener("input", () => { reset(); updateStats(); });
 }
+function showFuel() {
+  const f = $("fuel").value;
+  $("fuelNote").textContent = f === "generic" ? "The project's default numbers, close to uranium-235."
+    : f === "custom" ? "ν comes from the slider; the other numbers stay those of the last fuel chosen."
+    : `η = ${XS.eta.toFixed(2)} neutrons released per neutron the fuel absorbs (${f} makes 60% of all absorptions).`;
+}
+$("fuel").addEventListener("change", () => {
+  if ($("fuel").value !== "custom") {
+    XS = fuelXS($("fuel").value);
+    $("nu").value = XS.nu; $("nuOut").textContent = $("nu").value;
+  }
+  showFuel(); reset(); updateStats();
+});
+$("nu").addEventListener("input", () => { if ($("fuel").value !== "custom") { $("fuel").value = "custom"; showFuel(); } });
+showFuel();
 $("restart").onclick = () => { reset(); updateStats(); };
 $("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Play" : "Pause"; };
 
