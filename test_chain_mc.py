@@ -2,7 +2,8 @@
 import numpy as np
 from scipy import stats
 
-from chain_mc import FISSION, Material, batch_means_error, diffusion_critical_radius, diffusion_k, k_eff, transport
+from chain_mc import (FISSION, FUEL_ABSORPTION, ISOTOPES, Material, batch_means_error, diffusion_critical_radius,
+                      diffusion_k, fuel, k_eff, transport)
 
 MAT = Material()
 
@@ -54,6 +55,16 @@ def test_batch_means_error_is_unbiased_on_average():
     x = np.random.default_rng(6).normal(size=(4000, 100))
     mean_error = np.mean([batch_means_error(s, 10) for s in x])
     assert abs(mean_error / 0.1 - 1) < 0.01, mean_error / 0.1
+
+
+def test_fuel_k_inf_is_eta_times_fuel_share():
+    # k_inf = eta * (fuel absorption / total absorption), and the simulation must reproduce it for each fuel
+    for i, (name, (nu, sf, sc)) in enumerate(ISOTOPES.items()):
+        mat = fuel(name)
+        assert np.isclose(mat.sigma_t, 1.0)
+        assert np.isclose(mat.k_inf, nu * sf / (sf + sc) * FUEL_ABSORPTION / mat.sigma_a)
+        k, err, _ = k_eff(np.inf, mat, n=5_000, seed=10 + i)
+        assert abs(k - mat.k_inf) < 4 * err, (name, k, err, mat.k_inf)
 
 
 def test_diffusion_critical_radius_gives_k_one():

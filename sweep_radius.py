@@ -16,6 +16,16 @@ RADII = [2, 3, 4, 4.4, 4.5, 4.6, 5, 6, 7, 8, 10, 12, 15, 20]  # mean free paths;
 OUT = Path(__file__).parent / "results"
 
 
+def critical_radius(r, k, err):
+    """Linear interpolation between the two radii that bracket k = 1. Returns (R_c, its error).
+
+    Needs radii about 0.1-0.2 apart near k = 1, so the curvature of k(R) adds negligible bias.
+    """
+    j = np.argmax(k > 1)
+    slope = (k[j] - k[j - 1]) / (r[j] - r[j - 1])
+    return r[j - 1] + (1 - k[j - 1]) / slope, max(err[j - 1], err[j]) / slope
+
+
 def main():
     mat = Material()
     rows = []
@@ -25,12 +35,7 @@ def main():
         print(f"R = {r:5.1f}   k_MC = {k:.4f} +/- {err:.4f}   k_diffusion = {rows[-1][3]:.4f}")
     r, k, err, kd = map(np.array, zip(*rows))
 
-    # Critical radius: linear interpolation between the two radii that bracket k = 1
-    j = np.argmax(k > 1)
-    slope = (k[j] - k[j - 1]) / (r[j] - r[j - 1])
-    rc = r[j - 1] + (1 - k[j - 1]) / slope
-    # radii 0.1 apart near k = 1, so the curvature of k(R) adds negligible bias to the straight line
-    rc_err = max(err[j - 1], err[j]) / slope
+    rc, rc_err = critical_radius(r, k, err)
     rc_diff = diffusion_critical_radius(mat)
     print(f"\nCritical radius  Monte Carlo: {rc:.2f} +/- {rc_err:.2f}   diffusion theory: {rc_diff:.2f}")
     print(f"k_inf (exact) = {mat.k_inf}")

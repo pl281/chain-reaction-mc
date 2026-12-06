@@ -32,6 +32,24 @@ class Material:
         return self.nu * self.sigma_f / self.sigma_a
 
 
+# Slow-neutron (0.0253 eV) data per fissile isotope: (nu, sigma_fission, sigma_capture), cross sections in barns.
+# Cross sections from JENDL-4.0; nu is the standard thermal total nu-bar.
+ISOTOPES = {"U-233": (2.50, 531.3, 45.26), "U-235": (2.44, 585.1, 98.71), "Pu-239": (2.88, 747.4, 271.5)}
+FUEL_ABSORPTION, OTHER_ABSORPTION = 0.24, 0.16  # per unit length; with sigma_s = 0.6, sigma_t = 1
+
+
+def fuel(isotope):
+    """Fuel mixture with the same scattering and absorption rates for every isotope.
+
+    Only nu and the share of fuel absorptions that cause fission change, so the comparison isolates
+    eta = nu * sigma_f / (sigma_f + sigma_c). Absorption in everything else counts as capture.
+    """
+    nu, sf, sc = ISOTOPES[isotope]
+    p = sf / (sf + sc)
+    return Material(sigma_s=0.6, sigma_c=FUEL_ABSORPTION * (1 - p) + OTHER_ABSORPTION,
+                    sigma_f=FUEL_ABSORPTION * p, nu=nu)
+
+
 def uniform_disk(n, radius, rng):
     r = radius * np.sqrt(rng.random(n))  # sqrt makes the density uniform in area
     t = rng.uniform(0.0, 2 * np.pi, n)
