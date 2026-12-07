@@ -279,8 +279,8 @@ Monte Carlo errors are 0.004–0.015.
 
 - **Water works fastest.** A 2 cm ring cuts the fuel needed to 21% of the bare disk, and 5 cm to 15%. Thicker water adds nothing: with L = 2.85 cm, a neutron that wanders further is absorbed before it can come back.
 - **Heavy water and graphite start weak and keep improving.** Their mean free path is 1.7 cm, so a thin ring hardly scatters, but they absorb so little (L = 54 and 116 cm) that the critical radius is still falling at 40 cm. Beryllium sits in between.
-- **This ranking belongs to this small, very absorbing core.** The fuel disk is only 2–4 cm across and absorbs 40% of collisions, so a reflector must send neutrons back quickly. In a real reactor core metres across, graphite and heavy water are the better reflectors, and water also slows fast neutrons, which one speed cannot show.
-- **Diffusion theory is within 0.5–4.5%**, best for water and worst for heavy water and graphite, where it puts the radius about 0.1 cm too large. That is the same boundary effect as for the generic ring.
+- **This ranking belongs to this small, very absorbing core.** The fuel disk is only 2–4 cm in radius and absorbs 40% of collisions, so a reflector must send neutrons back quickly. In a real reactor core metres across, graphite and heavy water are the better reflectors, and water also slows fast neutrons, which one speed cannot show.
+- **Diffusion theory is within 0.3–5%**, best for water and worst for heavy water and graphite, where it puts the radius 0.07–0.16 cm too large. That is the same boundary effect as for the generic ring.
 
 ![reflector materials](results/reflector_materials.png)
 
