@@ -1,6 +1,6 @@
 # Neutron Chain Reaction: Monte Carlo Critical Radius
 
-**▶ [Try the interactive animation](https://pl281.github.io/chain-reaction-mc/)** (runs in the browser, no install)
+**▶ [Open the interactive page](https://pl281.github.io/chain-reaction-mc/)**: the 2D and 3D simulations, a reactor fuel assembly, and the references behind them (runs in the browser, no install). The version submitted for the course on 12/7 is the tag [`assignment-10-submitted`](https://github.com/pl281/chain-reaction-mc/tree/assignment-10-submitted).
 
 How big must a disk of fuel be before a neutron chain reaction sustains itself? This project answers that with a Monte Carlo simulation of neutrons in a 2D disk. It checks the code against cases with exact answers, then compares the result with diffusion theory.
 
@@ -18,6 +18,7 @@ How big must a disk of fuel be before a neutron chain reaction sustains itself? 
 | How much does a reflector save? | A 5 cm water ring cuts the fuel needed to 15%; graphite and heavy water need tens of cm | [Reflector materials](#results) |
 | What changes when neutrons are born fast? | k∞ drops from 1.25 to 1.133 and the critical disk is 10× wider (44 cm), because neutrons travel about 15 cm while slowing down | [Neutron energy](#neutron-energy-born-fast-then-slow) |
 | Does the browser animation agree with Python? | Yes, within about 2σ in every mode checked | [Interactive visualisation](#interactive-visualisation) |
+| And in 3D? | A bare sphere of the generic fuel is critical at **4.8727** mean free paths (exact transport). The solver reproduces a published Los Alamos benchmark to six digits, and the 3D animation gives k = 1 at each fuel's critical radius | [3D sphere](#3d-sphere-and-the-fuel-assembly) |
 
 ## Project topic
 
@@ -331,7 +332,7 @@ What slowing down changes:
 
 ## Interactive visualisation
 
-`docs/index.html` is a single-file browser animation with no installs and no internet needed. Open it in any browser. Each dot is a neutron, coloured by its generation. A **fuel selector** switches between the generic default, U-233, U-235 and Pu-239 (the same mixtures as `compare_fuels.py`), and shows each fuel's η and share of absorptions. A **Same number of fuel atoms as U-235** checkbox switches from equal absorption rate to equal atoms, as in the second comparison. Moving the ν slider switches the selector to Custom. A **reflector material** selector picks the ring's material, and a **neutron energy** selector switches between one speed, two groups and continuous slowing down (big dots are fast neutrons). The sliders set the fuel disk radius, the thickness of a reflector ring around it, ν, the starting number of neutrons and the playback speed. Lengths are in cm, taking the fuel's mean free path as 1 cm, as in the Python scripts. The page also shows a live plot of the neutron count on a log scale and the k it measures from finished generations.
+The [interactive page](https://pl281.github.io/chain-reaction-mc/) (`docs/index.html`) has four tabs: the 2D simulation, the 3D simulation, how a reactor works (with a fuel-assembly simulation), and references. Each simulation is its own single file in `docs/` and also opens on its own. `docs/2d.html` is the 2D animation, with no installs and no internet needed. Open it in any browser. Each dot is a neutron, coloured by its generation. A **fuel selector** switches between the generic default, U-233, U-235 and Pu-239 (the same mixtures as `compare_fuels.py`), and shows each fuel's η and share of absorptions. A **Same number of fuel atoms as U-235** checkbox switches from equal absorption rate to equal atoms, as in the second comparison. Moving the ν slider switches the selector to Custom. A **reflector material** selector picks the ring's material, and a **neutron energy** selector switches between one speed, two groups and continuous slowing down (big dots are fast neutrons). The sliders set the fuel disk radius, the thickness of a reflector ring around it, ν, the starting number of neutrons and the playback speed. Lengths are in cm, taking the fuel's mean free path as 1 cm, as in the Python scripts. The page also shows a live plot of the neutron count on a log scale and the k it measures from finished generations.
 
 It is an independent JavaScript version of the same physics, so it doubles as a cross-check. Each JavaScript value below is the average of 32 runs starting from 2,500 neutrons at the centre, keeping 45 generations after the discarded ones (10 at R ≤ 5, 17 at R = 8, 11–15 at R = 6 depending on the fuel; see below).
 
@@ -400,6 +401,21 @@ With ν = 0 there is no fission, and in a very large disk the count follows N₀
 
 The animation moves neutrons continuously in time rather than generation by generation. Above 2,500 dots it removes random neutrons and makes the survivors count for more (Russian roulette), so the true count and k stay unbiased.
 
+### 3D sphere and the fuel assembly
+
+**3D sphere (`docs/3d.html`).** The same one-speed Monte Carlo in a sphere: every flight leaves in a random direction in space (cos θ uniform in [−1, 1]), and the dots carry short trails whose corners are collisions. Drag to turn the sphere. Its check is exact transport theory. `sphere_transport.py` solves the one-speed Peierls integral equation for a bare sphere, integrating the E₁ kernel exactly over each of N shells, and finds the radius where k = 1. Against the published benchmark Ua-1-0-SP (Sood, Forster and Parsons, LA-13511, 1999: c = 1.30, critical at 2.4248249802 mean free paths) it gives 2.424786, 2.424814 and 2.424822 with 200, 400 and 800 shells, and the flux at r/rc = 0.25, 0.5, 0.75 and 1 within 2 × 10⁻⁵ of the published values; a test checks both. The exact critical radii it gives, in mean free paths:
+
+| Fuel | 3D sphere (exact) | 2D disk (Monte Carlo) |
+|---|---|---|
+| Generic | 4.8727 | 4.484 ± 0.008 |
+| U-233 | 3.7612 | |
+| U-235 | 4.8419 | |
+| Pu-239 | 4.6788 | |
+
+At these radii the page's Monte Carlo gives k = 0.999 ± 0.002, 0.9996 ± 0.0016, 0.9989 ± 0.0020 and 0.9994 ± 0.0024 (320 generations of 2,500 neutrons), and for the benchmark 0.9996 ± 0.0007 (four runs of 900 generations). In an endless medium it matches k∞ within 2σ. A sphere needs a larger radius than a disk, because a neutron in 3D has more directions in which to escape.
+
+**Fuel assembly (`docs/reactor.html`).** A top view of one 17 × 17 pressurized water reactor assembly with the real rod pitch (1.26 cm), rod radius (0.475 cm) and 24 guide tubes, from the CASL VERA benchmark specification. Neutrons are born at about 2 MeV, lose energy in collisions with hydrogen (the same kinematics as `energy.py`), meet three U-238 capture resonances, and cause fission as thermal neutrons. Control rods and dissolved boron can be added. The edges reflect, standing for identical neighbors, so k is the lattice's k∞. Delta tracking moves neutrons through rods and water. The cross sections are roughly those of 3% enriched UO₂ and room-temperature water. The model is illustrative rather than a design calculation: three resonances stand in for thousands, and fast fission is left out. Its check is internal: the four-factor product η f p from the tallied fates matches the k measured from generations (rods out 1.470 vs 1.454 ± 0.008; rods in 1.020 vs 1.020 ± 0.002; 1000 ppm boron 1.286 vs 1.283 ± 0.004). One finding along the way: tallying fates as they happen reads k about 3% low while the population grows, because short-lived neutrons (resonance captures) are over-represented. The page therefore tallies by generation and weights each generation equally.
+
 ## How to run
 
 You need Python 3.10+ with numpy, scipy, matplotlib and pytest:
@@ -419,6 +435,7 @@ python growth.py           # needs the sweep's CSV, about 6 s
 python reflector.py        # needs the sweep's CSV, about 25 s
 python reflector_materials.py  # about 2 min, uses all cores
 python energy_models.py    # needs the sweep's CSV, about 40 s
+python sphere_transport.py # 3D exact transport and the benchmark, about 1.5 min
 ```
 
 The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_vs_radius.png`. The other scripts write `results/extrapolation_fit.png`, `results/k_per_generation.png`, `results/error_vs_n.png` (+ `.csv`), `results/error_check.png`, `results/fuel_comparison.png` (+ `.csv`), `results/settling.png`, `results/fuel_threshold.png`, `results/growth.png`, `results/reflector.png` (+ `.csv`), `results/reflector_materials.png` (+ `.csv`) and `results/energy_models.png` (+ `.csv`). Every run is seeded, so it reproduces exactly: a fresh clone in a new virtual environment (numpy 2.5, scipy 1.18, matplotlib 3.11) regenerated every CSV in `results/` byte for byte, and the tests pass (checked 2026-12-07).

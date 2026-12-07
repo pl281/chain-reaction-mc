@@ -3,405 +3,144 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Neutron Chain Reaction</title>
+<title>How Big Must a Reactor Be? A Monte Carlo Neutron Chain Reaction</title>
 <style>
   :root { --bg:#0d0d0d; --panel:#191919; --text:#efefef; --muted:#9c9c9c; --line:#383838; --accent:#338ced; }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, sans-serif; }
-  main { max-width:1040px; margin:0 auto; padding:16px; display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px; }
-  @media (max-width:760px) { main { grid-template-columns:1fr; } }
-  h1 { font-size:20px; margin:0 0 4px; }
-  p.sub { margin:0 0 12px; color:var(--muted); }
-  canvas { width:100%; display:block; background:#000; border-radius:8px; }
-  #chamber { aspect-ratio:1; }
-  #plot { aspect-ratio:2.4; margin-top:12px; }
-  .panel { background:var(--panel); border-radius:8px; padding:14px; align-self:start; }
-  label { display:flex; justify-content:space-between; margin:12px 0 4px; color:var(--muted); }
-  label output { color:var(--text); font-variant-numeric:tabular-nums; }
-  input[type=range] { width:100%; accent-color:var(--accent); }
-  label.check { justify-content:flex-start; gap:8px; color:var(--text); cursor:pointer; }
-  select { width:100%; padding:6px; border-radius:6px; border:1px solid var(--line); background:#262626; color:var(--text); font:inherit; }
-  .buttons { display:flex; gap:8px; margin-top:14px; }
-  button { flex:1; padding:8px; border-radius:6px; border:1px solid var(--line); background:#262626; color:var(--text); font:inherit; cursor:pointer; }
-  button:hover { border-color:var(--accent); }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  .stat { display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid var(--line); }
-  .stat b { font-variant-numeric:tabular-nums; font-weight:600; }
-  #status { margin-top:12px; padding:8px; border-radius:6px; background:#262626; text-align:center; }
-  .note { color:var(--muted); font-size:12px; margin-top:12px; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 system-ui, sans-serif; }
+  header { max-width:1040px; margin:0 auto; padding:20px 16px 0; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  header p { margin:0 0 14px; color:var(--muted); }
+  header a { color:#7cc4ff; }
+  nav { max-width:1040px; margin:0 auto; padding:0 16px; display:flex; gap:6px; flex-wrap:wrap; border-bottom:1px solid var(--line); }
+  nav button { padding:9px 16px; border:1px solid var(--line); border-bottom:none; border-radius:8px 8px 0 0; background:var(--panel);
+    color:var(--muted); font:inherit; cursor:pointer; }
+  nav button[aria-selected="true"] { background:#262626; color:var(--text); border-color:var(--accent); }
+  nav button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  iframe { display:block; width:100%; border:0; height:1250px; min-height:600px; }
+  article { max-width:1040px; margin:0 auto; padding:8px 16px 24px; }
+  article h2 { font-size:19px; margin:22px 0 6px; }
+  article p, article li { max-width:820px; }
+  article a { color:#7cc4ff; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:12px; margin:14px 0; }
+  .card { background:var(--panel); border-radius:8px; padding:12px 14px; }
+  .card b { display:block; font-size:22px; color:#f2a600; }
+  .card span { color:var(--muted); font-size:13px; }
+  ol.refs li { margin-bottom:8px; }
+  .muted { color:var(--muted); }
+  sup a { text-decoration:none; }
+  footer { max-width:1040px; margin:0 auto; padding:14px 16px 30px; color:var(--muted); font-size:13px; border-top:1px solid var(--line); }
 </style>
 </head>
 <body>
-<main>
-  <section>
-    <h1>Neutron chain reaction in a disk of fuel</h1>
-    <p class="sub">Each dot is a neutron, coloured by generation (colours repeat every 8); big dots are fast neutrons. Lengths in cm, taking the fuel's thermal mean free path as 1 cm.</p>
-    <canvas id="chamber" width="700" height="700" aria-label="Disk of fuel with moving neutrons"></canvas>
-    <canvas id="plot" width="700" height="290" aria-label="Neutron population against time, log scale"></canvas>
-  </section>
-  <aside class="panel">
-    <label for="energy">Neutron energy</label>
-    <select id="energy">
-      <option value="one" selected>One speed (every neutron slow)</option>
-      <option value="two">Two groups (born fast, then slow)</option>
-      <option value="cont">Continuous slowing down</option>
-    </select>
-    <p class="note" id="energyNote"></p>
-    <label for="fuel">Fuel</label>
-    <select id="fuel">
-      <option value="generic" selected>Generic (project default)</option>
-      <option value="U-233">Uranium-233</option>
-      <option value="U-235">Uranium-235</option>
-      <option value="Pu-239">Plutonium-239</option>
-      <option value="custom">Custom (set ν yourself)</option>
-    </select>
-    <label class="check"><input id="equalAtoms" type="checkbox"> Same number of fuel atoms as U-235</label>
-    <p class="note" id="fuelNote"></p>
-    <label for="radius">Fuel disk radius <output id="radiusOut"></output></label>
-    <input id="radius" type="range" min="2" max="12" step="0.5" value="6">
-    <label for="reflector">Reflector ring thickness <output id="reflectorOut"></output></label>
-    <input id="reflector" type="range" min="0" max="40" step="0.5" value="0">
-    <label for="material">Reflector material</label>
-    <select id="material">
-      <option value="generic" selected>Generic (project default)</option>
-      <option value="water">Water</option>
-      <option value="heavy">Heavy water</option>
-      <option value="be">Beryllium</option>
-      <option value="graphite">Graphite</option>
-    </select>
-    <label for="nu">Neutrons per fission ν <output id="nuOut"></output></label>
-    <input id="nu" type="range" min="0" max="3" step="0.01" value="2.5">
-    <label for="start">Starting neutrons <output id="startOut"></output></label>
-    <input id="start" type="range" min="1" max="100" step="1" value="10">
-    <label for="speed">Playback speed <output id="speedOut"></output></label>
-    <input id="speed" type="range" min="0.25" max="4" step="0.25" value="1">
-    <div class="buttons"><button id="restart">Restart</button><button id="pause">Pause</button></div>
+<header>
+  <h1>How big must a reactor be?</h1>
+  <p>A Monte Carlo simulation of a neutron chain reaction, run in your browser. Code, results and the full write-up: <a href="https://github.com/pl281/chain-reaction-mc">github.com/pl281/chain-reaction-mc</a>.</p>
+</header>
+<nav role="tablist" aria-label="Sections">
+  <button role="tab" id="tab-2d" aria-controls="p-2d">2D simulation</button>
+  <button role="tab" id="tab-3d" aria-controls="p-3d">3D simulation</button>
+  <button role="tab" id="tab-reactor" aria-controls="p-reactor">How a reactor works</button>
+  <button role="tab" id="tab-refs" aria-controls="p-refs">References</button>
+</nav>
 
-    <div style="margin-top:14px">
-      <div class="stat"><span>Time</span><b id="sTime"></b></div>
-      <div class="stat"><span>Neutrons (true count)</span><b id="sPop"></b></div>
-      <div class="stat"><span>Generations finished</span><b id="sGen"></b></div>
-      <div class="stat"><span>Measured k</span><b id="sK"></b></div>
-      <div class="stat"><span id="sKdLabel">Diffusion theory k (bare disk)</span><b id="sKd"></b></div>
-      <div class="stat"><span id="sKinfLabel">k∞ (no leakage, exact)</span><b id="sKinf"></b></div>
+<section role="tabpanel" id="p-2d" aria-labelledby="tab-2d" hidden>
+  <iframe data-src="2d.html" title="2D simulation: neutron chain reaction in a disk of fuel"></iframe>
+</section>
+
+<section role="tabpanel" id="p-3d" aria-labelledby="tab-3d" hidden>
+  <iframe data-src="3d.html" title="3D simulation: neutron chain reaction in a sphere of fuel"></iframe>
+</section>
+
+<section role="tabpanel" id="p-reactor" aria-labelledby="tab-reactor" hidden>
+  <article>
+    <h2>The life of a neutron</h2>
+    <p>A nuclear reactor runs on a chain reaction. When a uranium-235 nucleus splits, it releases on average 2.42 neutrons<sup><a href="#r2">2</a></sup>, born fast with an average energy of about 2 MeV<sup><a href="#r1">1</a></sup>. Uranium-235, however, is far more likely to split when hit by a slow neutron, so a reactor surrounds its fuel with a <em>moderator</em>: a material that slows neutrons down without absorbing them<sup><a href="#r1">1</a></sup>. In a pressurized water reactor the moderator is ordinary water, which also carries the heat away<sup><a href="#r3">3</a></sup>.</p>
+    <p>A neutron slows down by bouncing off nuclei, and the lighter the nucleus, the more energy each bounce removes<sup><a href="#r2">2</a></sup>. Hydrogen, with almost the same mass as a neutron, is ideal: a fission neutron needs about 19 collisions in water to fall from 2 MeV to thermal energy, 0.025 eV, against 35 in heavy water and 114 in graphite<sup><a href="#r1">1</a></sup>. At thermal energy it moves at about 2,200 m/s<sup><a href="#r1">1</a></sup> and wanders among the fuel rods until something absorbs it.</p>
+    <div class="cards">
+      <div class="card"><b>2 MeV</b><span>average energy of a neutron born in fission<sup><a href="#r1">1</a></sup></span></div>
+      <div class="card"><b>≈ 19</b><span>collisions in water to slow down to 0.025 eV<sup><a href="#r1">1</a></sup></span></div>
+      <div class="card"><b>2.42</b><span>neutrons per thermal fission of U-235<sup><a href="#r2">2</a></sup></span></div>
+      <div class="card"><b>0.65%</b><span>of fission neutrons arrive late, from decaying fission products (U-235)<sup><a href="#r1">1</a>,<a href="#r11">11</a></sup></span></div>
     </div>
-    <div id="status" role="status"></div>
-    <p class="note">Changing any setting except playback speed restarts the run. With fast neutrons the time axis is compressed: real fast neutrons are up to 9,000× faster than slow ones, shown here at most about 20× faster. Above 2,500 dots, random neutrons are removed and the rest count for more, so the true count stays correct. Set ν = 0 to see pure exponential decay.</p>
-  </aside>
-</main>
+
+    <h2>Counting neutrons: the multiplication factor</h2>
+    <p>Whether the chain reaction grows or dies depends on k, the number of neutrons in one generation for every neutron in the one before. Textbooks follow a generation through its losses with the six-factor formula<sup><a href="#r2">2</a></sup>, k = ε L<sub>f</sub> p L<sub>t</sub> f η:</p>
+    <ul>
+      <li><b>ε</b>, fast fission: a few fast neutrons split uranium-238 before slowing down (about 1.03<sup><a href="#r2">2</a></sup>).</li>
+      <li><b>L<sub>f</sub></b> and <b>L<sub>t</sub></b>: the shares of fast and thermal neutrons that do not leak out of the core. This is where the size of the reactor enters, and it is what the 2D and 3D simulations measure.</li>
+      <li><b>p</b>, resonance escape: the share of neutrons that slow down without being captured by uranium-238 on the way.</li>
+      <li><b>f</b>, thermal utilization: the share of thermal neutrons absorbed in the fuel rather than in the water, the structure or the control rods.</li>
+      <li><b>η</b>: the neutrons released per thermal neutron the fuel absorbs.</li>
+    </ul>
+    <p>k = 1 is critical: the power stays steady. Above 1 it rises, and below 1 it falls.</p>
+
+    <h2>Control: rods, boron and delayed neutrons</h2>
+    <p>Operators control k mainly through f. Control rods contain strong neutron absorbers such as silver, indium, cadmium, boron or hafnium<sup><a href="#r2">2</a></sup>; pushed into guide tubes between the fuel rods, they capture thermal neutrons that would otherwise cause fission. Pressurized water reactors also dissolve boron in the water for slower, even adjustments.</p>
+    <p>Control is only possible because of <em>delayed neutrons</em>. Prompt neutrons appear within about 10<sup>−13</sup> s of a fission, and a prompt generation in a thermal reactor lasts only about 10<sup>−4</sup> to 10<sup>−5</sup> s<sup><a href="#r1">1</a></sup>. However, 0.65% of the neutrons from uranium-235 come later, when certain fission products decay, on average 12.5 s afterward<sup><a href="#r1">1</a>,<a href="#r11">11</a></sup>. That small fraction stretches the average generation to about 0.08 s<sup><a href="#r1">1</a></sup>, slow enough for operators and control systems to respond. As the handbook puts it, "control would not be possible without the dependence upon delayed neutrons"<sup><a href="#r1">1</a></sup>. The simulations on this page follow prompt neutrons only.</p>
+
+    <h2>Inside a fuel assembly</h2>
+    <p>The fuel is ceramic uranium dioxide pellets stacked in metal tubes; the rods are bundled into assemblies, and a pressurized water reactor holds about 150 to 200 assemblies<sup><a href="#r3">3</a>,<a href="#r4">4</a></sup>. The simulation below follows neutrons through one 17 × 17 assembly with the rod size and spacing of a real Westinghouse design<sup><a href="#r5">5</a></sup>, using delta tracking<sup><a href="#r9">9</a></sup> to move them through rods and water. It tallies where every neutron ends up, so you can watch f fall as the control rods go in or the boron rises, and check that η f p equals the k it measures.</p>
+  </article>
+  <iframe data-src="reactor.html" title="Neutrons in a pressurized water reactor fuel assembly"></iframe>
+  <article>
+    <h2>How the three simulations fit together</h2>
+    <p>The 2D disk and the 3D sphere are the classic first model of a reactor: one uniform mixture, every neutron at one speed, and nothing but leakage to decide whether a chain reaction can last. They answer the project's question, how big the fuel must be, and both are checked against exact answers: the 3D page reproduces a published Los Alamos benchmark<sup><a href="#r6">6</a>,<a href="#r7">7</a></sup>. The fuel assembly adds what the simple model leaves out, namely neutron energy, a moderator, and separate fuel, water and control rods, but it leaves out size: its neighbors are identical, so no neutron leaks. Together they show the two halves of reactor physics: leakage, which sets the size, and the neutron life cycle inside the fuel, which sets k∞.</p>
+  </article>
+</section>
+
+<section role="tabpanel" id="p-refs" aria-labelledby="tab-refs" hidden>
+  <article>
+    <h2>References</h2>
+    <ol class="refs">
+      <li id="r1">U.S. Department of Energy, <em>DOE Fundamentals Handbook: Nuclear Physics and Reactor Theory</em>, Vol. 1 of 2, DOE-HDBK-1019/1-93 (1993), Module 2, "Reactor Theory (Neutron Characteristics)": fission neutron energy, moderation, Table 2 of moderating properties, thermal neutron speed, prompt and delayed neutrons. <a href="https://www.navsea.navy.mil/Portals/103/Documents/NNPTC/Physics/doe_phys_nuc.pdf">PDF</a></li>
+      <li id="r2">U.S. Department of Energy, <em>DOE Fundamentals Handbook: Nuclear Physics and Reactor Theory</em>, Vol. 2 of 2, DOE-HDBK-1019/2-93 (1993), Module 3, "Reactor Theory (Nuclear Parameters)": the six-factor formula, neutrons per fission, moderator effects, control rod materials. <a href="https://doi.org/10.2172/10144945">doi:10.2172/10144945</a></li>
+      <li id="r3">U.S. Nuclear Regulatory Commission, "Student's Corner, Unit 3: Nuclear Reactors and Energy Generation." <a href="https://www.nrc.gov/education-regulatory-research/the-student-corner/unit-3-nuclear-reactorsenergy-generation">nrc.gov</a></li>
+      <li id="r4">U.S. Nuclear Regulatory Commission, "Pressurized Water Reactors." <a href="https://www.nrc.gov/reactors/power/pwrs">nrc.gov</a></li>
+      <li id="r5">A. T. Godfrey, <em>VERA Core Physics Benchmark Progression Problem Specifications</em>, CASL-U-2013-0281-000, Oak Ridge National Laboratory (2013), Tables 1 and 2: rod pitch 1.26 cm, clad outer radius 0.475 cm, guide tube inner radius 0.561 cm, 24 guide tubes per assembly. <a href="https://www.osti.gov/servlets/purl/3015560">osti.gov</a></li>
+      <li id="r6">A. Sood, R. A. Forster and D. K. Parsons, "Analytical Benchmark Test Set for Criticality Code Verification," Sixth International Conference on Nuclear Criticality Safety, Versailles (1999); full set in Los Alamos report LA-13511. Problem Ua-1-0-SP: a bare one-speed sphere with c = 1.30 is critical at 2.4248249802 mean free paths. <a href="https://www.osti.gov/biblio/762839">osti.gov</a></li>
+      <li id="r7">H. G. Kaper, A. J. Lindeman and G. K. Leaf, "Benchmark Values for the Slab and Sphere Criticality Problem in One-Group Neutron Transport Theory," <em>Nuclear Science and Engineering</em> 54, 94 (1974). The original source of the sphere value in [6].</li>
+      <li id="r8">N. Metropolis and S. Ulam, "The Monte Carlo Method," <em>Journal of the American Statistical Association</em> 44(247), 335–341 (1949). <a href="https://doi.org/10.1080/01621459.1949.10483310">doi:10.1080/01621459.1949.10483310</a></li>
+      <li id="r9">E. R. Woodcock, T. Murphy, P. J. Hemmings and T. C. Longworth, "Techniques Used in the GEM Code for Monte Carlo Neutronics Calculations in Reactors and Other Systems of Complex Geometry," <em>Proceedings of the Conference on Applications of Computing Methods to Reactor Problems</em>, ANL-7050, p. 557, Argonne National Laboratory (1965). The origin of delta tracking.</li>
+      <li id="r10">K. Shibata et al., "JENDL-4.0: A New Library for Nuclear Science and Engineering," <em>Journal of Nuclear Science and Technology</em> 48(1), 1–30 (2011). Source of the fuels' slow-neutron cross sections. <a href="https://doi.org/10.1080/18811248.2011.9711675">doi:10.1080/18811248.2011.9711675</a></li>
+      <li id="r11">G. R. Keepin, T. F. Wimett and R. K. Zeigler, "Delayed Neutrons from Fissionable Isotopes of Uranium, Plutonium, and Thorium," <em>Physical Review</em> 107(4), 1044–1049 (1957). <a href="https://doi.org/10.1103/PhysRev.107.1044">doi:10.1103/PhysRev.107.1044</a></li>
+    </ol>
+    <h2>What was checked, and how</h2>
+    <ul>
+      <li><b>2D simulation:</b> the same physics as the Python code in the repository, which is tested against exact answers (20 automated tests); the browser version matches Python's k within about 2σ for every fuel, reflector and energy model.</li>
+      <li><b>3D simulation:</b> <code>sphere_transport.py</code> solves the exact one-speed transport equation for a sphere (the Peierls integral equation) and reproduces the benchmark's critical radius [6] to six digits and its flux shape to four decimal places. At the exact critical radius of each fuel, the page's Monte Carlo gives k = 1 within its error bar (benchmark: 0.9996 ± 0.0007 over four runs), and in an endless medium it matches k∞.</li>
+      <li><b>Fuel assembly:</b> illustrative. The geometry is real [5] and the cross sections are roughly those of 3% enriched fuel and room-temperature water, but three resonances stand in for the thousands of uranium-238, and fast fission is left out. Its check is internal: η f p from the tallies equals the k measured from generations.</li>
+    </ul>
+  </article>
+</section>
+
+<footer>A computational methods final project. Each simulation runs on your own computer; nothing is sent anywhere.</footer>
+
 <script>
-// Same physics as chain_mc.py and energy.py. Generic = Material(); the isotopes = chain_mc.fuel(name, equalAtoms).
-// Lengths in cm, taking the generic / U-235 mixture's mean free path (sigma_t = 1) as 1 cm; equal atoms changes sigma_t.
-// Slow-neutron data: nu, sigma_fission, sigma_capture (barns, JENDL-4.0), as chain_mc.ISOTOPES.
-const ISOTOPES = { "U-233": [2.50, 531.3, 45.26], "U-235": [2.44, 585.1, 98.71], "Pu-239": [2.88, 747.4, 271.5] };
-const GENERIC = { s: 0.6, c: 0.2, f: 0.2, t: 1, nu: 2.5 };
-function fuelXS(name, equalAtoms) {
-  if (!ISOTOPES[name]) return GENERIC;
-  const [nu, sf, sc] = ISOTOPES[name], [, sf5, sc5] = ISOTOPES["U-235"], p = sf / (sf + sc);
-  const a = 0.24 * (equalAtoms ? (sf + sc) / (sf5 + sc5) : 1);  // fuel absorption; other absorbers 0.16
-  return { s: 0.6, c: a * (1 - p) + 0.16, f: a * p, t: 0.76 + a, nu, eta: nu * p, share: a / (a + 0.16) };
+const TABS = { "2d": "tab-2d", "3d": "tab-3d", reactor: "tab-reactor", refs: "tab-refs" };
+function fit(frame) {  // grow the frame to its page's height (same site only; otherwise the CSS minimum stays)
+  try {
+    const doc = frame.contentDocument, set = () => { if (doc.body.scrollHeight) frame.style.height = doc.body.scrollHeight + "px"; };
+    set(); new ResizeObserver(set).observe(doc.body);
+  } catch (e) {}
 }
-let XS = GENERIC;
-// Reflector materials, as chain_mc.REFLECTORS: a real moderator keeps its thermal D and L (cm) with sigma_t = 1/(2D),
-// sigma_a = D/L^2. Flights use delta tracking at the larger sigma_t of fuel and ring (chain_mc.transport).
-const moderator = (D, L) => ({ t: 1 / (2 * D), c: D / L ** 2, s: 1 / (2 * D) - D / L ** 2, f: 0 });
-const REFLECTORS = { generic: { s: 0.98, c: 0.02, f: 0, t: 1 }, water: moderator(0.16, 2.85),
-  heavy: moderator(0.87, 116), be: moderator(0.50, 20.8), graphite: moderator(0.84, 54) };
-let REFL = REFLECTORS.generic;
-// Energy models (energy.py). Thermal group = the generic fuel. Two-group constants (per cm) come from
-// energy.collapse(SlowingDown(), 400000, seed=12); TWO_D is the extrapolation distance fitted in energy_models.py.
-const TWO = { s1: 0.09983569676029544, s12: 0.04760033963319449, c1: 0.007398408286140289, f1: 0.002055818670653762,
-  v1: 2.1415533868322693e7 };
-TWO.t1 = TWO.s1 + TWO.s12 + TWO.c1 + TWO.f1;
-const TWO_D = 4.47, E_TH = 0.0253, E_CUT = 0.625, FISSION_MEAN = 2e6, V_TH = 2.2e5, RES = [6.67, 20.9, 36.7];
-const sigmaH = E => 1.365 / Math.sqrt(1 + E / 45.4e3);       // hydrogen scattering, as SlowingDown.sigma_s
-function contXS(E) {                                          // above E_CUT: 1/v absorption plus resonance capture
-  const v = Math.sqrt(E_TH / E);
-  let res = 0;
-  for (const er of RES) res += 25 / (1 + (2 * (E - er) / 0.1) ** 2);
-  const s = sigmaH(E), c = GENERIC.c * v + res, f = GENERIC.f * v;
-  return { s, c, f, t: s + c + f };
-}
-const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
-const fissionEnergy = () => FISSION_MEAN / 3 * (gauss() ** 2 + gauss() ** 2 + gauss() ** 2);  // Maxwellian, mean 2 MeV
-// Display speed relative to a slow neutron: the real speed ratio to the power 1/3 (fast neutrons are up to 9,000x
-// faster than slow ones; shown up to ~20x), so both stay visible.
-const showSpeed = p => !p.fast ? 1 : model === "two" ? (TWO.v1 / V_TH) ** (1 / 3) : (p.E / E_TH) ** (1 / 6);
-let model = "one";
-
-const CAP = 2500, MIN_POP = 200, BASE_SPEED = 2, J0_ZERO = 2.404825557695773, J0_ZERO2 = 5.520078110286311, D_TRANSPORT = 0.764;
-
-// Two-group transport k for buckling B (energy.TwoGroup.transport_k), with the animation's nu
-function twoGroupK(B, nu) {
-  const thermal = TWO.s12 * GENERIC.f / (Math.sqrt(GENERIC.t ** 2 + B * B) - GENERIC.s);
-  return nu * (TWO.f1 + thermal) / (Math.sqrt(TWO.t1 ** 2 + B * B) - TWO.s1);
-}
-// Generations to discard: the centre start's extra shapes shrink by the dominance ratio k(mode 2)/k(mode 1)
-// per generation (exact 2D transport formula, as chain_mc.transport_k; see settling.py; two-group formula for the
-// energy models). Discard until 100x smaller: 10 at R = 5, about 29 at R = 12. At least 10, at most 60.
-function skipFor(R) {
-  let rho;
-  if (model === "one") {
-    const d = D_TRANSPORT / XS.t;
-    const kT = zero => 1 / (XS.t * Math.sqrt(1 + (zero / (R + d) / XS.t) ** 2) - XS.s);  // nu sigma_f cancels
-    rho = kT(J0_ZERO2) / kT(J0_ZERO);
-  } else rho = twoGroupK(J0_ZERO2 / (R + TWO_D), 1) / twoGroupK(J0_ZERO / (R + TWO_D), 1);
-  return Math.min(60, Math.max(10, Math.ceil(Math.log(0.01) / Math.log(rho))));
-}
-const COLORS = ["#ec4647", "#f2a600", "#0aac23", "#00b894", "#338ced", "#9887ef", "#ee7fac", "#f47230"];
-const $ = id => document.getElementById(id);
-
-let R, Tr, nu, neutrons, W, t, born, alive, done, kList, hist, skip, SMAX, paused = false;
-
-// Cross sections for the neutron's next flight: the fuel's (or, one speed with a ring, sigma_max for delta tracking)
-const flightSigma = p => model === "one" ? SMAX : !p.fast ? GENERIC.t : model === "two" ? TWO.t1 : contXS(p.E).t;
-function aim(p) {
-  const a = Math.random() * 2 * Math.PI;
-  p.dx = Math.cos(a); p.dy = Math.sin(a);
-}
-
-function newNeutron(x, y, g) {
-  born[g] = (born[g] || 0) + W;  // births are counted in true (weighted) units
-  alive[g] = (alive[g] || 0) + 1;
-  const p = { x, y, g, fast: model !== "one", E: model === "cont" ? fissionEnergy() : 0 };
-  aim(p);
-  p.d = -Math.log(1 - Math.random()) / flightSigma(p);
-  return p;
-}
-
-function reset(opts = {}) {
-  R = opts.R ?? +$("radius").value;
-  Tr = model === "one" ? opts.T ?? +$("reflector").value : 0;
-  nu = opts.nu ?? +$("nu").value;
-  const n0 = opts.n0 ?? +$("start").value;
-  SMAX = Tr > 0 ? Math.max(XS.t, REFL.t) : XS.t;
-  W = 1; t = 0; born = []; alive = []; done = 0; kList = []; hist = []; skip = skipFor(R + Tr);  // shortcut: a reflected disk settled like a bare one of the outer radius (checked vs Python)
-  neutrons = [];
-  for (let i = 0; i < n0; i++) neutrons.push(newNeutron(0, 0, 0));
-}
-
-// What happens at the end of a flight: "scatter", "fission", "absorb" or "virtual" (delta tracking: fly on)
-function collide(p, r2) {
-  if (model === "one") {
-    const m = Tr > 0 && r2 > R * R ? REFL : XS, u = Math.random() * SMAX;
-    return u < m.s ? "scatter" : u < m.s + m.f ? "fission" : u < m.t ? "absorb" : "virtual";
-  }
-  if (!p.fast) {
-    const u = Math.random() * GENERIC.t;
-    return u < GENERIC.s ? "scatter" : u < GENERIC.s + GENERIC.f ? "fission" : "absorb";
-  }
-  if (model === "two") {
-    const u = Math.random() * TWO.t1;
-    if (u < TWO.s1) return "scatter";
-    if (u < TWO.s1 + TWO.s12) { p.fast = false; return "scatter"; }  // slowed down
-    return u < TWO.s1 + TWO.s12 + TWO.f1 ? "fission" : "absorb";
-  }
-  const x = contXS(p.E), u = Math.random() * x.t;
-  if (u >= x.s) return u < x.s + x.f ? "fission" : "absorb";
-  // elastic collision with hydrogen (energy.scatter, A = 1): energy x (1 + cos phi) / 2, direction turned by phi / 2
-  // phi in (-pi, pi], so a glancing collision (phi near 0) turns the neutron only slightly
-  const phi = (2 * Math.random() - 1) * Math.PI, c = Math.cos(phi / 2), sn = Math.sin(phi / 2);
-  p.E *= (1 + Math.cos(phi)) / 2;
-  [p.dx, p.dy] = [c * p.dx - sn * p.dy, sn * p.dx + c * p.dy];
-  if (p.E < E_CUT) { p.fast = false; aim(p); }  // thermal from here: isotropic like the one-speed fuel
-  return "kept";  // scattered, direction already set
-}
-
-function step(dt) {
-  const next = [], queue = neutrons;
-  for (const p of queue) p.time = dt;
-  for (let i = 0; i < queue.length; i++) {  // children join the queue and use the rest of this step
-    const p = queue[i];
-    while (true) {
-      const v = BASE_SPEED * showSpeed(p), m = Math.min(p.time * v, p.d);
-      p.x += p.dx * m; p.y += p.dy * m; p.d -= m; p.time -= m / v;
-      const r2 = p.x * p.x + p.y * p.y;
-      if (r2 > (R + Tr) ** 2) { alive[p.g]--; break; }               // leaked (disk is convex)
-      if (p.d > 0) { next.push(p); break; }                          // still in flight
-      const what = collide(p, r2);
-      if (what === "scatter") aim(p);
-      if (what === "scatter" || what === "virtual" || what === "kept") {
-        p.d = -Math.log(1 - Math.random()) / flightSigma(p);
-        continue;
-      }
-      alive[p.g]--;
-      if (what === "fission") {
-        const kids = Math.floor(nu) + (Math.random() < nu - Math.floor(nu) ? 1 : 0);
-        for (let j = 0; j < kids; j++) queue.push(Object.assign(newNeutron(p.x, p.y, p.g + 1), { time: p.time }));
-      }
-      break;                                                         // captured or fissioned
-    }
-  }
-  neutrons = next;
-  t += dt;
-  if (neutrons.length > CAP) {
-    // Russian roulette: keep a random fraction, make each survivor count for more
-    const keep = CAP / neutrons.length;
-    neutrons = neutrons.filter(p => (Math.random() < keep) || (alive[p.g]--, false));
-    W /= keep;
-  }
-  // Generation g is finished once none of it is left: k_g = born[g+1] / born[g]
-  while (done < born.length && alive[done] === 0) {
-    kList.push({ k: (born[done + 1] || 0) / born[done], n: born[done] });
-    done++;
-  }
-  if (!hist.length || t - hist[hist.length - 1][0] >= 0.1) hist.push([t, neutrons.length * W]);
-}
-
-function measuredK() {
-  // Only generations of MIN_POP+ neutrons: a handful of neutrons gives ratios of mostly 0 or 2-3, and a run that
-  // dies out stops right after its low ones, so averaging tiny generations reads k low (R = 4.5, 10 neutrons: 0.91).
-  const ks = kList.slice(skip).filter(e => e.n >= MIN_POP).map(e => e.k);
-  if (ks.length < 2) return null;
-  const mean = ks.reduce((a, b) => a + b, 0) / ks.length;
-  const sd = Math.sqrt(ks.reduce((a, b) => a + (b - mean) ** 2, 0) / (ks.length - 1));
-  return { mean, err: sd / Math.sqrt(ks.length), n: ks.length };
-}
-
-const diffusionK = (R, nu) => nu * XS.f / (XS.c + XS.f + (J0_ZERO / R) ** 2 / (2 * XS.t));  // D = 1/(2 sigma_t)
-
-// ---------- drawing ----------
-function drawChamber() {
-  const cv = $("chamber"), ctx = cv.getContext("2d"), s = cv.width;
-  const scale = 0.46 * s / Math.max(+$("radius").max, R + Tr);  // fixed scale (a bigger disk is drawn bigger) unless the ring needs room
-  ctx.clearRect(0, 0, s, s);
-  if (Tr > 0) {
-    ctx.fillStyle = "rgba(51, 140, 237, 0.16)";
-    ctx.beginPath(); ctx.arc(s / 2, s / 2, (R + Tr) * scale, 0, 2 * Math.PI); ctx.arc(s / 2, s / 2, R * scale, 0, 2 * Math.PI, true);
-    ctx.fill();
-    ctx.strokeStyle = "#338ced"; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(s / 2, s / 2, (R + Tr) * scale, 0, 2 * Math.PI); ctx.stroke();
-  }
-  ctx.strokeStyle = "#efefef"; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(s / 2, s / 2, Math.min(R, 1e4) * scale, 0, 2 * Math.PI); ctx.stroke();
-  ctx.fillStyle = "#9c9c9c"; ctx.font = "16px system-ui, sans-serif"; ctx.textBaseline = "bottom";
-  const bar = R > 20 ? 10 : 1;
-  ctx.fillRect(20, s - 20, bar * scale, 3);
-  ctx.fillText(`${bar} cm`, 20, s - 26);
-  const name = $("material").selectedOptions[0].textContent.replace(" (project default)", "").toLowerCase();
-  ctx.textAlign = "right"; ctx.fillText(`R = ${R} cm` + (Tr > 0 ? ` + ${Tr} cm ${name}` : ""), s - 20, s - 18); ctx.textAlign = "left";
-  for (const big of [false, true]) {  // fast neutrons drawn bigger, on top
-    for (let c = 0; c < COLORS.length; c++) {
-      ctx.fillStyle = COLORS[c];
-      ctx.beginPath();
-      const rad = big ? 6.5 : 4;
-      for (const p of neutrons) {
-        if (p.g % COLORS.length !== c || p.fast !== big) continue;
-        const x = s / 2 + p.x * scale, y = s / 2 + p.y * scale;
-        ctx.moveTo(x + rad, y); ctx.arc(x, y, rad, 0, 2 * Math.PI);
-      }
-      ctx.fill();
-    }
+function show(name) {
+  if (!TABS[name]) name = "2d";
+  for (const [key, id] of Object.entries(TABS)) {
+    const on = key === name, tab = document.getElementById(id), panel = document.getElementById(tab.getAttribute("aria-controls"));
+    tab.setAttribute("aria-selected", on); tab.tabIndex = on ? 0 : -1; panel.hidden = !on;
+    if (on) for (const f of panel.querySelectorAll("iframe:not([src])")) { f.onload = () => fit(f); f.src = f.dataset.src; }
   }
 }
-
-function drawPlot() {
-  const cv = $("plot"), ctx = cv.getContext("2d"), w = cv.width, h = cv.height;
-  const L = 52, B = 30, T = 12, Rp = 12;
-  ctx.clearRect(0, 0, w, h);
-  const pts = hist.filter(([, n]) => n > 0);
-  const tMax = Math.max(10, t), tMin = Math.max(0, tMax - 30);
-  const logs = pts.map(([, n]) => Math.log10(n));
-  const lo = Math.floor(Math.min(0, ...logs)), hi = Math.ceil(Math.max(2, ...logs));
-  const X = tt => L + (tt - tMin) / (tMax - tMin) * (w - L - Rp);
-  const Y = lg => h - B - (lg - lo) / (hi - lo) * (h - B - T);
-  ctx.font = "13px system-ui, sans-serif"; ctx.fillStyle = "#9c9c9c"; ctx.strokeStyle = "#383838"; ctx.lineWidth = 1;
-  for (let e = lo; e <= hi; e++) {
-    ctx.beginPath(); ctx.moveTo(L, Y(e)); ctx.lineTo(w - Rp, Y(e)); ctx.stroke();
-    ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText("10" + toSup(e), L - 6, Y(e));
-  }
-  ctx.textAlign = "center"; ctx.textBaseline = "top";
-  for (let s = Math.ceil(tMin / 5) * 5; s <= tMax; s += 5) ctx.fillText(s, X(s), h - B + 6);
-  ctx.textAlign = "left"; ctx.textBaseline = "top";
-  ctx.fillText("neutron count (log scale) vs time (s)", L + 6, T);
-  ctx.strokeStyle = "#338ced"; ctx.lineWidth = 2; ctx.beginPath();
-  pts.filter(([tt]) => tt >= tMin).forEach(([tt, n], i) => i ? ctx.lineTo(X(tt), Y(Math.log10(n))) : ctx.moveTo(X(tt), Y(Math.log10(n))));
-  ctx.stroke();
-}
-const toSup = e => String(e).split("").map(c => "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"["-0123456789".indexOf(c)]).join("");
-
-function fmt(n) { return n >= 1e6 ? n.toExponential(2) : Math.round(n).toLocaleString(); }
-
-function updateStats() {
-  const k = measuredK();
-  const kinf = model === "one" ? nu * XS.f / (XS.c + XS.f) : twoGroupK(0, nu);
-  $("sTime").textContent = t.toFixed(1) + " s";
-  $("sPop").textContent = fmt(neutrons.length * W);
-  $("sGen").textContent = done;
-  $("sK").textContent = k ? `${k.mean.toFixed(3)} ± ${k.err.toFixed(3)}`
-    : !neutrons.length ? "too few neutrons to measure"
-    : `waiting (first ${skip} generations discarded, then ${MIN_POP}+ neutrons per generation)`;
-  $("sKdLabel").textContent = model === "one" ? "Diffusion theory k (bare disk)" : "Two-group theory k (transport formula)";
-  $("sKd").textContent = model !== "one" ? twoGroupK(J0_ZERO / (R + TWO_D), nu).toFixed(3)
-    : Tr > 0 ? "— (no reflector in this formula)" : diffusionK(R, nu).toFixed(3);
-  $("sKinf").textContent = kinf.toFixed(3);
-  $("sKinfLabel").textContent = model === "cont" ? "k∞ (no leakage, two-group formula)" : "k∞ (no leakage, exact)";
-  $("status").textContent = !neutrons.length ? "Chain reaction died out"
-    : !k ? "Measuring k…"
-    : k.mean - 2 * k.err > 1 ? "Supercritical: population grows"
-    : k.mean + 2 * k.err < 1 ? "Subcritical: population dies out"
-    : "About critical (k ≈ 1)";
-}
-
-// ---------- controls & loop ----------
-for (const [id, unit] of [["radius", " cm"], ["reflector", " cm"], ["nu", ""], ["start", ""], ["speed", "×"]]) {
-  const show = () => $(id + "Out").textContent = $(id).value + unit;
-  $(id).addEventListener("input", show); show();
-  // physics sliders restart the run so the display, k and the plot never mix two settings
-  if (id !== "speed") $(id).addEventListener("input", () => { reset(); updateStats(); });
-}
-function showFuel() {
-  const f = $("fuel").value;
-  $("fuelNote").textContent = f === "generic" ? "The project's default numbers, close to uranium-235."
-    : f === "custom" ? "ν comes from the slider; the other numbers stay those of the last fuel chosen."
-    : `η = ${XS.eta.toFixed(2)} neutrons released per neutron the fuel absorbs. The fuel makes ${Math.round(100 * XS.share)}% of all absorptions` +
-      ($("equalAtoms").checked ? `, and its mean free path is ${(1 / XS.t).toFixed(2)} of U-235's.` : " (equal absorption rate).");
-}
-function chooseFuel() {
-  if ($("fuel").value !== "custom") {
-    XS = fuelXS($("fuel").value, $("equalAtoms").checked);
-    $("nu").value = XS.nu; $("nuOut").textContent = $("nu").value;
-  }
-  showFuel(); reset(); updateStats();
-}
-$("fuel").addEventListener("change", chooseFuel);
-$("equalAtoms").addEventListener("change", chooseFuel);
-$("nu").addEventListener("input", () => { if ($("fuel").value !== "custom") { $("fuel").value = "custom"; showFuel(); } });
-$("material").addEventListener("change", () => { REFL = REFLECTORS[$("material").value]; reset(); updateStats(); });
-// The energy models are built on the generic fuel with no reflector; their disks are about 10x wider.
-const RANGES = { one: [2, 12, 0.5, 6], two: [10, 100, 2, 50], cont: [10, 100, 2, 50] };
-function chooseEnergy() {
-  model = $("energy").value;
-  const one = model === "one";
-  for (const id of ["fuel", "equalAtoms", "reflector", "material"]) $(id).disabled = !one;
-  if (!one) { $("fuel").value = "generic"; $("equalAtoms").checked = false; XS = GENERIC; $("nu").value = 2.5; $("reflector").value = 0; showFuel(); }
-  const [lo, hi, st, v] = RANGES[model];
-  Object.assign($("radius"), { min: lo, max: hi, step: st, value: v });
-  $("nuOut").textContent = $("nu").value;  // not an input event: that would switch the fuel to Custom
-  for (const id of ["radius", "reflector"]) $(id).dispatchEvent(new Event("input"));
-  $("energyNote").textContent = one ? "Every neutron moves at one slow speed: the project's main model."
-    : model === "two" ? "Born fast (big dots, mean free path 6.4 cm), they slow down in one step to the slow fuel neutrons. Constants collapsed from the continuous model. Fuel and reflector fixed to the generic fuel and no ring."
-    : "Born at about 2 MeV, they lose energy in each collision with hydrogen and become slow below 0.625 eV. Capture resonances near 7, 21 and 37 eV. Fuel and reflector fixed to the generic fuel and no ring.";
-  reset(); updateStats();
-}
-$("energy").addEventListener("change", chooseEnergy);
-chooseEnergy();
-showFuel();
-$("restart").onclick = () => { reset(); updateStats(); };
-$("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Play" : "Pause"; };
-
-let last = performance.now();
-function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000) * +$("speed").value;
-  last = now;
-  if (!paused && neutrons.length) step(dt);
-  drawChamber(); drawPlot(); updateStats();
-  requestAnimationFrame(frame);
-}
-reset(); updateStats();
-requestAnimationFrame(frame);
-window.sim = { reset, step, measuredK, diffusionK, skipFor, twoGroupK, setModel: m => { $("energy").value = m; chooseEnergy(); },
-  setReflector: m => { $("material").value = m; REFL = REFLECTORS[m]; }, get state() { return { t, n: neutrons.length, W, done, skip, R, T: Tr, model }; } };
+for (const [key, id] of Object.entries(TABS)) document.getElementById(id).onclick = () => { history.replaceState(null, "", "#" + key); show(key); };
+document.querySelector("nav").addEventListener("keydown", e => {  // arrow keys move between tabs
+  const keys = Object.keys(TABS), i = keys.indexOf(location.hash.slice(1) || "2d"), d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (!d) return;
+  const next = keys[(i + d + keys.length) % keys.length];
+  history.replaceState(null, "", "#" + next); show(next); document.getElementById(TABS[next]).focus();
+});
+addEventListener("hashchange", () => show(location.hash.slice(1)));
+show(location.hash.slice(1));
 </script>
 </body>
 </html>

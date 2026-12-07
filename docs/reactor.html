@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neutrons in a reactor fuel assembly</title>
+<style>
+  :root { --bg:#0d0d0d; --panel:#191919; --text:#efefef; --muted:#9c9c9c; --line:#383838; --accent:#338ced; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, sans-serif; }
+  main { max-width:1040px; margin:0 auto; padding:16px; display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px; }
+  @media (max-width:760px) { main { grid-template-columns:1fr; } }
+  h1 { font-size:20px; margin:0 0 4px; }
+  p.sub { margin:0 0 12px; color:var(--muted); }
+  canvas { width:100%; display:block; background:#000; border-radius:8px; }
+  #core { aspect-ratio:1; }
+  #plot { aspect-ratio:2.4; margin-top:12px; }
+  .panel { background:var(--panel); border-radius:8px; padding:14px; align-self:start; }
+  label { display:flex; justify-content:space-between; margin:12px 0 4px; color:var(--muted); }
+  label output { color:var(--text); font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  label.check { justify-content:flex-start; gap:8px; color:var(--text); cursor:pointer; }
+  .buttons { display:flex; gap:8px; margin-top:14px; }
+  button { flex:1; padding:8px; border-radius:6px; border:1px solid var(--line); background:#262626; color:var(--text); font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .stat { display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px solid var(--line); }
+  .stat b { font-variant-numeric:tabular-nums; font-weight:600; text-align:right; }
+  #status { margin-top:12px; padding:8px; border-radius:6px; background:#262626; text-align:center; }
+  .note { color:var(--muted); font-size:12px; margin-top:12px; }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 14px; margin:8px 0 0; color:var(--muted); font-size:12px; }
+  .legend span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:-1px; background:var(--c); }
+  h2 { font-size:15px; margin:18px 0 6px; }
+  .fate { display:grid; grid-template-columns:150px 1fr 48px; gap:6px; align-items:center; font-size:13px; margin:3px 0; }
+  .fate i { display:block; height:10px; border-radius:0 4px 4px 0; background:var(--accent); }
+  .fate b { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h1>Neutrons in a reactor fuel assembly</h1>
+    <p class="sub">Looking down on one 17 × 17 fuel assembly of a pressurized water reactor, with its real rod size and spacing. Neutrons are born fast in a fission, slow down by bouncing off the hydrogen in the water, and as slow (thermal) neutrons cause the next fissions in the fuel. Its neighbours in the core are identical, so a neutron that leaves one side is replaced by one entering the other (drawn as a bounce off the edge).</p>
+    <canvas id="core" width="700" height="700" aria-label="Top view of a fuel assembly with moving neutrons"></canvas>
+    <div class="legend">
+      <span style="--c:#f2a600">uranium dioxide fuel rod</span><span style="--c:#1d3f66">water</span><span style="--c:#8a8a8a">control rod (when inserted)</span>
+      <span style="--c:#ec4647">fast neutron</span><span style="--c:#ee7fac">slowing down</span><span style="--c:#7cc4ff">thermal neutron</span>
+    </div>
+    <canvas id="plot" width="700" height="290" aria-label="Neutron population against time, log scale"></canvas>
+  </section>
+  <aside class="panel">
+    <label class="check"><input id="rods" type="checkbox"> Control rods inserted (24 rods)</label>
+    <label for="boron">Boron dissolved in the water <output id="boronOut"></output></label>
+    <input id="boron" type="range" min="0" max="2000" step="50" value="0">
+    <label for="start">Starting neutrons <output id="startOut"></output></label>
+    <input id="start" type="range" min="1" max="100" step="1" value="30">
+    <label for="speed">Playback speed <output id="speedOut"></output></label>
+    <input id="speed" type="range" min="0.25" max="4" step="0.25" value="1">
+    <div class="buttons"><button id="restart">Restart</button><button id="pause">Pause</button></div>
+    <div style="margin-top:14px">
+      <div class="stat"><span>Neutrons (true count)</span><b id="sPop"></b></div>
+      <div class="stat"><span>Generations finished</span><b id="sGen"></b></div>
+      <div class="stat"><span>Measured k</span><b id="sK"></b></div>
+      <div class="stat"><span>η f p from the tallies</span><b id="sFour"></b></div>
+    </div>
+    <div id="status" role="status"></div>
+    <h2>Where the neutrons go</h2>
+    <div id="fates"></div>
+    <h2>Four-factor formula</h2>
+    <div class="stat"><span>η: neutrons per thermal absorption in fuel</span><b id="sEta"></b></div>
+    <div class="stat"><span>f: thermal absorptions that are in fuel</span><b id="sF"></b></div>
+    <div class="stat"><span>p: neutrons that escape resonance capture</span><b id="sP"></b></div>
+    <p class="note">For an endless lattice, k∞ = η f p ε, with ε (fission by fast neutrons in U-238) left out here, so ε = 1. Control rods and boron lower f; the water between the rods sets p. Illustrative model: real rod sizes and roughly real cross sections for 3% enriched fuel at room temperature, but three resonances stand in for U-238's thousands, and time is slowed: real thermal neutrons move at 2,200 m/s and a generation lasts about 0.1 ms.</p>
+  </aside>
+</main>
+<script>
+// ---------- geometry: a Westinghouse 17x17 assembly, dimensions from the CASL VERA benchmark specification (Godfrey
+// 2013, Tables 1-2): rod pitch 1.26 cm, clad outer radius 0.475 cm, guide tube inner radius 0.561 cm ----------
+// shortcut: the whole rod (pellet 0.4096 cm, gap and clad) is treated as fuel, fine for a picture of the life cycle
+const N = 17, PITCH = 1.26, HALF = N * PITCH / 2, R_FUEL = 0.475, R_GUIDE = 0.561;
+// 24 guide tubes for control rods and the centre instrument tube, (row, column) from 0
+const GUIDES = [[2,5],[2,8],[2,11],[3,3],[3,13],[5,2],[5,5],[5,8],[5,11],[5,14],[8,2],[8,5],[8,11],[8,14],
+  [11,2],[11,5],[11,8],[11,11],[11,14],[13,3],[13,13],[14,5],[14,8],[14,11]];
+const KIND = [...Array(N)].map(() => Array(N).fill("fuel"));
+for (const [i, j] of GUIDES) KIND[i][j] = "guide";
+KIND[8][8] = "instrument";
+const $ = id => document.getElementById(id);
+let rodsIn = false, boron = 0;
+// what is at (x, y): "fuel", "water" or "rod"
+function material(x, y) {
+  const j = Math.min(N - 1, Math.floor((x + HALF) / PITCH)), i = Math.min(N - 1, Math.floor((y + HALF) / PITCH));
+  const dx = x + HALF - (j + 0.5) * PITCH, dy = y + HALF - (i + 0.5) * PITCH, r2 = dx * dx + dy * dy, k = KIND[i][j];
+  if (k === "fuel") return r2 < R_FUEL ** 2 ? "fuel" : "water";
+  return k === "guide" && rodsIn && r2 < R_GUIDE ** 2 ? "rod" : "water";
+}
+
+// ---------- cross sections, per cm ----------
+// Water: hydrogen scattering as energy.py's SlowingDown (1.365/cm at low energy), oxygen 0.126/cm; thermal water
+// scattering 3.45/cm and absorption 0.0222/cm. Boron: 0.0427/cm of thermal absorption per 1000 ppm (natural boron,
+// 19.9% B-10 at 3840 b), falling as 1/v. Fuel: UO2 with 3.1% U-235 (2.32e22 U atoms/cm3): thermal fission 0.42/cm,
+// capture 0.13/cm (U-235 and U-238), scattering 0.39/cm; above thermal it scatters 0.35/cm without losing energy and
+// captures in three U-238 resonances (6.67, 20.9, 36.7 eV, peak 150/cm, width 0.1 eV). Control rod: a black absorber,
+// 20/cm at thermal energy, falling as 1/v. nu = 2.42 (DOE handbook).
+const E_TH = 0.0253, E_CUT = 0.625, NU = 2.42, RES = [6.67, 20.9, 36.7];
+const TH = { water: { s: 3.45, a: 0.0222 }, fuel: { s: 0.39, f: 0.42, c: 0.13 }, rod: { s: 0, a: 20 } };
+const sigmaH = E => 1.365 / Math.sqrt(1 + E / 45.4e3);
+const boronA = E => 0.0427 * boron / 1000 * Math.sqrt(E_TH / Math.max(E, E_TH));
+function xs(m, p) {  // {s: scatter, c: capture, f: fission, h: share of scatters off hydrogen (lose energy)}
+  if (!p.fast) {
+    if (m === "fuel") return { s: TH.fuel.s, c: TH.fuel.c, f: TH.fuel.f, h: 0 };
+    if (m === "rod") return { s: 0, c: TH.rod.a, f: 0, h: 0 };
+    return { s: TH.water.s, c: TH.water.a + boronA(E_TH), f: 0, h: 1 };
+  }
+  const v = Math.sqrt(E_TH / p.E);
+  if (m === "fuel") { let res = 0; for (const er of RES) res += 150 / (1 + (2 * (p.E - er) / 0.1) ** 2); return { s: 0.35, c: res, f: 0, h: 0 }; }
+  if (m === "rod") return { s: 0, c: TH.rod.a * v, f: 0, h: 0 };
+  const sH = sigmaH(p.E);
+  return { s: sH + 0.126, c: boronA(p.E), f: 0, h: sH / (sH + 0.126) };
+}
+// delta tracking: every flight is drawn with sigma_max over all three materials, and a collision is real with
+// probability sigma_t(here) / sigma_max (Woodcock et al. 1965). Fast: an upper bound good for all energies.
+function sigmaMax(p) {
+  if (!p.fast) return rodsIn ? TH.rod.a : TH.water.s + TH.water.a + boronA(E_TH);
+  const v = Math.sqrt(E_TH / p.E);
+  let res = 0; for (const er of RES) res += 150 / (1 + (2 * (p.E - er) / 0.1) ** 2);
+  return Math.max(sigmaH(p.E) + 0.126 + boronA(p.E), 0.35 + res, rodsIn ? TH.rod.a * v : 0);
+}
+
+// ---------- Monte Carlo ----------
+const CAP = 2500, MIN_POP = 200, SPEED = 3;  // thermal display speed, cm/s: a generation takes about 3 s
+const FATES = { fission: "Fission (thermal)", fuelCap: "Captured in fuel (thermal)", res: "Resonance capture (U-238)",
+  water: "Absorbed in water or boron", rod: "Absorbed in control rods" };
+let neutrons, W, t, born, alive, done, kList, hist, tallies, paused = false;
+const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+const fissionEnergy = () => 2e6 / 3 * (gauss() ** 2 + gauss() ** 2 + gauss() ** 2);  // Maxwellian, mean 2 MeV
+function aim(p) { const a = 2 * Math.PI * Math.random(); p.dx = Math.cos(a); p.dy = Math.sin(a); }
+const flight = p => -Math.log(1 - Math.random()) / sigmaMax(p);
+// display speed relative to a thermal neutron: the real ratio to the power 1/6 (up to ~20x), so both stay visible
+const showSpeed = p => p.fast ? (p.E / E_TH) ** (1 / 6) : 1;
+function newNeutron(x, y, g) {
+  born[g] = (born[g] || 0) + W;
+  alive[g] = (alive[g] || 0) + 1;
+  const p = { x, y, g, fast: true, E: fissionEnergy() };
+  aim(p); p.d = flight(p);
+  return p;
+}
+function randomFuelPoint() {
+  while (true) {
+    const x = (Math.random() * 2 - 1) * HALF, y = (Math.random() * 2 - 1) * HALF;
+    if (material(x, y) === "fuel") return [x, y];
+  }
+}
+function reset(opts = {}) {
+  const n0 = opts.n0 ?? +$("start").value;
+  W = 1; t = 0; born = []; alive = []; done = 0; kList = []; hist = [];
+  tallies = [];  // fates per generation: counting events as they happen would over-weight short-lived neutrons while the population grows
+  neutrons = [];
+  for (let i = 0; i < n0; i++) neutrons.push(newNeutron(...randomFuelPoint(), 0));
+}
+const bounce = (u, d) => u > HALF ? [2 * HALF - u, -d] : u < -HALF ? [-2 * HALF - u, -d] : [u, d];
+function step(dt) {
+  const next = [], queue = neutrons;
+  for (const p of queue) p.time = dt;
+  for (let i = 0; i < queue.length; i++) {
+    const p = queue[i];
+    while (true) {
+      const v = SPEED * showSpeed(p), m = Math.min(p.time * v, p.d);
+      p.x += p.dx * m; p.y += p.dy * m; p.d -= m; p.time -= m / v;
+      while (Math.abs(p.x) > HALF || Math.abs(p.y) > HALF) { [p.x, p.dx] = bounce(p.x, p.dx); [p.y, p.dy] = bounce(p.y, p.dy); }
+      if (p.d > 0) { next.push(p); break; }
+      const mat = material(p.x, p.y), x = xs(mat, p), u = Math.random() * sigmaMax(p);
+      if (u >= x.s + x.c + x.f) { p.d = flight(p); continue; }        // virtual collision: fly on
+      if (u < x.s) {                                                  // scatter
+        if (p.fast && Math.random() < x.h) {                          // off hydrogen: as energy.scatter in 2D (A = 1)
+          const phi = (2 * Math.random() - 1) * Math.PI, c = Math.cos(phi / 2), s = Math.sin(phi / 2);
+          p.E *= (1 + Math.cos(phi)) / 2;
+          [p.dx, p.dy] = [c * p.dx - s * p.dy, s * p.dx + c * p.dy];
+          if (p.E < E_CUT) { p.fast = false; aim(p); }
+        } else aim(p);
+        p.d = flight(p); continue;
+      }
+      alive[p.g]--;
+      const T = tallies[p.g] ??= { fission: 0, fuelCap: 0, res: 0, water: 0, rod: 0 };
+      if (u < x.s + x.c) T[mat === "rod" ? "rod" : mat === "water" ? "water" : p.fast ? "res" : "fuelCap"] += W;
+      else {                                                          // fission
+        T.fission += W;
+        const kids = Math.floor(NU) + (Math.random() < NU - Math.floor(NU) ? 1 : 0);
+        for (let j = 0; j < kids; j++) queue.push(Object.assign(newNeutron(p.x, p.y, p.g + 1), { time: p.time }));
+      }
+      break;
+    }
+  }
+  neutrons = next;
+  t += dt;
+  if (neutrons.length > CAP) {  // Russian roulette: keep a random fraction, make each survivor count for more
+    const keep = CAP / neutrons.length;
+    neutrons = neutrons.filter(p => (Math.random() < keep) || (alive[p.g]--, false));
+    W /= keep;
+  }
+  while (done < born.length && alive[done] === 0) {
+    kList.push({ k: (born[done + 1] || 0) / born[done], n: born[done] });
+    done++;
+  }
+  if (!hist.length || t - hist[hist.length - 1][0] >= 0.1) hist.push([t, neutrons.length * W]);
+}
+function measuredK() {  // settled generations of MIN_POP+ neutrons, as the 2D page
+  const ks = kList.slice(10).filter(e => e.n >= MIN_POP).map(e => e.k);
+  if (ks.length < 2) return null;
+  const mean = ks.reduce((a, b) => a + b, 0) / ks.length;
+  const sd = Math.sqrt(ks.reduce((a, b) => a + (b - mean) ** 2, 0) / (ks.length - 1));
+  return { mean, err: sd / Math.sqrt(ks.length), n: ks.length };
+}
+function tally() {
+  // share of each fate, averaged over finished generations with equal weight (true counts grow by k per generation, so a
+  // plain sum would come from the last few alone); the first 10, still settling, are left out once there are more
+  const sum = { fission: 0, fuelCap: 0, res: 0, water: 0, rod: 0, ended: 0 };
+  for (let g = done > 15 ? 10 : 0; g < done; g++) {
+    const T = tallies[g], n = T && T.fission + T.fuelCap + T.res + T.water + T.rod;
+    if (!n) continue;
+    for (const key in T) sum[key] += T[key] / n;
+    sum.ended++;
+  }
+  return sum;
+}
+function fourFactor() {
+  const T = tally();
+  if (!T.ended) return null;
+  const eta = NU * TH.fuel.f / (TH.fuel.f + TH.fuel.c);
+  // shortcut: the few fast neutrons absorbed by boron or control rods count in f, not p; they are well under 1%
+  const f = (T.fission + T.fuelCap) / (T.ended - T.res), p = 1 - T.res / T.ended;
+  return { eta, f, p, k: eta * f * p };
+}
+
+// ---------- drawing ----------
+function drawCore() {
+  const cv = $("core"), ctx = cv.getContext("2d"), s = cv.width, sc = s / (2 * HALF);
+  const X = x => (x + HALF) * sc, Y = y => (y + HALF) * sc;
+  ctx.fillStyle = "#0c2340"; ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const cx = (j + 0.5) * PITCH * sc, cy = (i + 0.5) * PITCH * sc, k = KIND[i][j];
+    ctx.beginPath();
+    if (k === "fuel") { ctx.fillStyle = "#6b4a00"; ctx.arc(cx, cy, R_FUEL * sc, 0, 2 * Math.PI); ctx.fill(); ctx.strokeStyle = "#f2a600"; ctx.lineWidth = 1.5; ctx.stroke(); }
+    else { ctx.strokeStyle = "#5a7fa8"; ctx.lineWidth = 1.5; ctx.arc(cx, cy, R_GUIDE * sc, 0, 2 * Math.PI); ctx.stroke();
+      if (k === "guide" && rodsIn) { ctx.fillStyle = "#8a8a8a"; ctx.fill(); } }
+  }
+  for (const p of neutrons) {
+    ctx.fillStyle = !p.fast ? "#7cc4ff" : p.E > 1e5 ? "#ec4647" : "#ee7fac";
+    ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), p.fast ? 4.5 : 3, 0, 2 * Math.PI); ctx.fill();
+  }
+  ctx.fillStyle = "#c9d3dc"; ctx.font = "15px system-ui, sans-serif"; ctx.textBaseline = "bottom";
+  ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(10, s - 46, 120, 36);
+  ctx.fillStyle = "#c9d3dc"; ctx.fillRect(18, s - 18, 5 * sc, 3); ctx.fillText("5 cm", 18, s - 22);
+}
+function drawPlot() {
+  const cv = $("plot"), ctx = cv.getContext("2d"), w = cv.width, h = cv.height;
+  const L = 52, B = 30, T = 12, Rp = 12;
+  ctx.clearRect(0, 0, w, h);
+  const pts = hist.filter(([, n]) => n > 0);
+  const tMax = Math.max(10, t), tMin = Math.max(0, tMax - 60);
+  const logs = pts.map(([, n]) => Math.log10(n));
+  const lo = Math.floor(Math.min(0, ...logs)), hi = Math.ceil(Math.max(2, ...logs));
+  const Xp = tt => L + (tt - tMin) / (tMax - tMin) * (w - L - Rp);
+  const Yp = lg => h - B - (lg - lo) / (hi - lo) * (h - B - T);
+  ctx.font = "13px system-ui, sans-serif"; ctx.fillStyle = "#9c9c9c"; ctx.strokeStyle = "#383838"; ctx.lineWidth = 1;
+  for (let e = lo; e <= hi; e++) {
+    ctx.beginPath(); ctx.moveTo(L, Yp(e)); ctx.lineTo(w - Rp, Yp(e)); ctx.stroke();
+    ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText("10" + toSup(e), L - 6, Yp(e));
+  }
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (let s = Math.ceil(tMin / 10) * 10; s <= tMax; s += 10) ctx.fillText(s, Xp(s), h - B + 6);
+  ctx.textAlign = "left"; ctx.textBaseline = "top";
+  ctx.fillText("neutron count (log scale) vs animation time (s)", L + 6, T);
+  ctx.strokeStyle = "#338ced"; ctx.lineWidth = 2; ctx.beginPath();
+  pts.filter(([tt]) => tt >= tMin).forEach(([tt, n], i) => i ? ctx.lineTo(Xp(tt), Yp(Math.log10(n))) : ctx.moveTo(Xp(tt), Yp(Math.log10(n))));
+  ctx.stroke();
+}
+const toSup = e => String(e).split("").map(c => "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"["-0123456789".indexOf(c)]).join("");
+const fmt = n => n >= 1e6 ? n.toExponential(2) : Math.round(n).toLocaleString();
+function updateStats() {
+  const k = measuredK(), ff = fourFactor();
+  $("sPop").textContent = fmt(neutrons.length * W);
+  $("sGen").textContent = done;
+  $("sK").textContent = k ? `${k.mean.toFixed(3)} ± ${k.err.toFixed(3)}` : !neutrons.length ? "too few neutrons" : "measuring…";
+  $("sFour").textContent = ff ? ff.k.toFixed(3) : "—";
+  $("sEta").textContent = (NU * TH.fuel.f / (TH.fuel.f + TH.fuel.c)).toFixed(3);
+  $("sF").textContent = ff ? ff.f.toFixed(3) : "—";
+  $("sP").textContent = ff ? ff.p.toFixed(3) : "—";
+  $("status").textContent = !neutrons.length ? "Chain reaction died out: the reactor is shut down"
+    : !k ? "Measuring k…"
+    : k.mean - 2 * k.err > 1 ? "Supercritical: power rises"
+    : k.mean + 2 * k.err < 1 ? "Subcritical: power falls"
+    : "About critical (k ≈ 1): steady power";
+  const T = tally();
+  $("fates").innerHTML = Object.entries(FATES).map(([key, name]) => {
+    const pct = T.ended ? 100 * T[key] / T.ended : 0;
+    return `<div class="fate"><span>${name}</span><i style="width:${pct.toFixed(1)}%"></i><b>${pct.toFixed(1)}%</b></div>`;
+  }).join("");
+}
+
+// ---------- controls & loop ----------
+for (const [id, unit] of [["boron", " ppm"], ["start", ""], ["speed", "×"]]) {
+  const show = () => $(id + "Out").textContent = $(id).value + unit;
+  $(id).addEventListener("input", show); show();
+}
+$("boron").addEventListener("input", () => { boron = +$("boron").value; reset(); updateStats(); });
+$("start").addEventListener("input", () => { reset(); updateStats(); });
+$("rods").addEventListener("change", () => { rodsIn = $("rods").checked; reset(); updateStats(); });
+$("restart").onclick = () => { reset(); updateStats(); };
+$("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Play" : "Pause"; };
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000) * +$("speed").value;
+  last = now;
+  if (!paused && neutrons.length) step(dt);
+  drawCore(); drawPlot(); updateStats();
+  requestAnimationFrame(frame);
+}
+reset(); updateStats();
+requestAnimationFrame(frame);
+window.sim = { reset, step, measuredK, fourFactor, material,
+  set: o => { if ("rods" in o) rodsIn = $("rods").checked = o.rods; if ("boron" in o) boron = +($("boron").value = o.boron); },
+  get state() { return { t, n: neutrons.length, W, done, tally: tally() }; } };
+</script>
+</body>
+</html>

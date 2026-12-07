@@ -177,3 +177,11 @@ def test_slowing_down_matches_narrow_resonance_and_collapse():
     assert abs(tally["thermalised"] / 100_000 - resonance_escape_nr(model)) < 0.015
     two, tau = collapse(model, 100_000, seed=17)
     assert abs(two.k_inf - births / 100_000) < 0.01 and tau > 0
+
+
+def test_sphere_transport_reproduces_published_benchmark():
+    # Exact transport for a bare sphere (sphere_transport.py) against LA-13511 problem Ua-1-0-SP, which the 3D page uses
+    from sphere_transport import BENCHMARK, BENCHMARK_FLUX, BENCHMARK_RC, critical_radius, sphere_k
+    assert abs(critical_radius(BENCHMARK, 200) - BENCHMARK_RC) < 1e-4
+    _, phi = sphere_k(BENCHMARK_RC, BENCHMARK, 200, flux=True)
+    assert np.allclose(phi(np.array([0.25, 0.5, 0.75, 1]) * BENCHMARK_RC), BENCHMARK_FLUX, atol=2e-4)

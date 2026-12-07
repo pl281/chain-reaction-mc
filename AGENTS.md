@@ -17,7 +17,8 @@ Monte Carlo neutron chain reaction in a 2D disk of fuel. A computational methods
 - `reflector_materials.py`: the same for water, heavy water, beryllium and graphite (`REFLECTORS`, `moderator(D, L)`). A ring with its own sigma_t uses delta tracking in `transport`; with equal sigma_t the random numbers are unchanged.
 - `energy_models.py`: energy models against exact results, k vs radius and critical radii for one speed, two groups and continuous energy.
 - `error_vs_n.py`, `error_check.py`: how the error shrinks with N, and whether reported error bars are honest.
-- `docs/index.html`: interactive animation, served by GitHub Pages from `docs/`.
+- `sphere_transport.py`: exact one-speed transport for a bare 3D sphere (Peierls equation), checked against the LA-13511 benchmark; gives the critical radii hard-coded in `docs/3d.html`.
+- `docs/`: served by GitHub Pages. `index.html` is the tabbed page (2D, 3D, how a reactor works, references); `2d.html` the 2D animation, `3d.html` the 3D sphere, `reactor.html` the illustrative 17x17 fuel assembly. Tag `assignment-10-submitted` is the version submitted on 12/7; leave it alone.
 - `VIDEO_NOTES.md`: local log of decisions and results for the final video, kept out of Git (.gitignore). Append to it when a result changes.
 
 ## Commands

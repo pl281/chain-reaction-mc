@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neutron Chain Reaction in 3D</title>
+<style>
+  :root { --bg:#0d0d0d; --panel:#191919; --text:#efefef; --muted:#9c9c9c; --line:#383838; --accent:#338ced; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, sans-serif; }
+  main { max-width:1040px; margin:0 auto; padding:16px; display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px; }
+  @media (max-width:760px) { main { grid-template-columns:1fr; } }
+  h1 { font-size:20px; margin:0 0 4px; }
+  p.sub { margin:0 0 12px; color:var(--muted); }
+  canvas { width:100%; display:block; background:#000; border-radius:8px; }
+  #chamber { aspect-ratio:1; cursor:grab; touch-action:none; }
+  #plot { aspect-ratio:2.4; margin-top:12px; }
+  .panel { background:var(--panel); border-radius:8px; padding:14px; align-self:start; }
+  label { display:flex; justify-content:space-between; margin:12px 0 4px; color:var(--muted); }
+  label output { color:var(--text); font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  label.check { justify-content:flex-start; gap:8px; color:var(--text); cursor:pointer; }
+  select { width:100%; padding:6px; border-radius:6px; border:1px solid var(--line); background:#262626; color:var(--text); font:inherit; }
+  .buttons { display:flex; gap:8px; margin-top:14px; }
+  button { flex:1; padding:8px; border-radius:6px; border:1px solid var(--line); background:#262626; color:var(--text); font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .stat { display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px solid var(--line); }
+  .stat b { font-variant-numeric:tabular-nums; font-weight:600; text-align:right; }
+  #status { margin-top:12px; padding:8px; border-radius:6px; background:#262626; text-align:center; }
+  .note { color:var(--muted); font-size:12px; margin-top:12px; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h1>Neutron chain reaction in a sphere of fuel</h1>
+    <p class="sub">The same Monte Carlo method as the 2D disk, now in three dimensions: every flight leaves in a random direction in space. Each dot is a neutron, coloured by generation, with a short trail; the bend in a trail is a collision. Drag to turn the sphere. Lengths in cm, taking the fuel's mean free path as 1 cm.</p>
+    <canvas id="chamber" width="700" height="700" aria-label="Sphere of fuel with moving neutrons; drag to rotate"></canvas>
+    <canvas id="plot" width="700" height="290" aria-label="Neutron population against time, log scale"></canvas>
+  </section>
+  <aside class="panel">
+    <label for="fuel">Fuel</label>
+    <select id="fuel">
+      <option value="generic" selected>Generic (project default)</option>
+      <option value="U-233">Uranium-233</option>
+      <option value="U-235">Uranium-235</option>
+      <option value="Pu-239">Plutonium-239</option>
+      <option value="bench">Los Alamos benchmark (c = 1.30)</option>
+      <option value="custom">Custom (set ν yourself)</option>
+    </select>
+    <p class="note" id="fuelNote"></p>
+    <label for="radius">Fuel sphere radius <output id="radiusOut"></output></label>
+    <input id="radius" type="range" min="1" max="12" step="0.01" value="5">
+    <div class="buttons"><button id="critical">Set the critical radius</button></div>
+    <label for="nu">Neutrons per fission ν <output id="nuOut"></output></label>
+    <input id="nu" type="range" min="0" max="3" step="0.01" value="2.5">
+    <label for="start">Starting neutrons <output id="startOut"></output></label>
+    <input id="start" type="range" min="1" max="100" step="1" value="10">
+    <label for="speed">Playback speed <output id="speedOut"></output></label>
+    <input id="speed" type="range" min="0.25" max="4" step="0.25" value="1">
+    <label class="check"><input id="spin" type="checkbox" checked> Turn slowly</label>
+    <div class="buttons"><button id="restart">Restart</button><button id="pause">Pause</button></div>
+
+    <div style="margin-top:14px">
+      <div class="stat"><span>Time</span><b id="sTime"></b></div>
+      <div class="stat"><span>Neutrons (true count)</span><b id="sPop"></b></div>
+      <div class="stat"><span>Generations finished</span><b id="sGen"></b></div>
+      <div class="stat"><span>Measured k</span><b id="sK"></b></div>
+      <div class="stat"><span>Diffusion theory k (bare sphere)</span><b id="sKd"></b></div>
+      <div class="stat"><span>k∞ (no leakage, exact)</span><b id="sKinf"></b></div>
+    </div>
+    <div id="status" role="status"></div>
+    <p class="note">Changing any setting except playback speed or turning restarts the run. "Set the critical radius" uses exact transport theory (sphere_transport.py, which reproduces the Los Alamos benchmark's published 2.4248 mean free paths); with a custom ν it uses diffusion theory instead. Above 2,500 dots, random neutrons are removed and the rest count for more, so the true count stays correct.</p>
+  </aside>
+</main>
+<script>
+// One-speed physics, as chain_mc.py, in 3D. Cross sections per cm (1 cm = the generic fuel's mean free path).
+// Fuels as the 2D page (chain_mc.fuel, equal absorption rate). Benchmark: Sood, Forster and Parsons, LA-13511 (1999),
+// problem Ua-1-0-SP, divided by its sigma_t = 0.3264 /cm so that lengths are mean free paths.
+const ISOTOPES = { "U-233": [2.50, 531.3, 45.26], "U-235": [2.44, 585.1, 98.71], "Pu-239": [2.88, 747.4, 271.5] };
+// rc: exact critical radius from sphere_transport.py (Peierls equation, checked against the benchmark to 1e-5)
+const GENERIC = { s: 0.6, c: 0.2, f: 0.2, t: 1, nu: 2.5, rc: 4.8727 };
+const BENCH = { s: 0.76, c: 0.04, f: 0.2, t: 1, nu: 2.70, rc: 2.4248249802 };
+const RC = { "U-233": 3.7612, "U-235": 4.8419, "Pu-239": 4.6788 };
+function fuelXS(name) {
+  if (name === "bench") return BENCH;
+  if (!ISOTOPES[name]) return GENERIC;
+  const [nu, sf, sc] = ISOTOPES[name], p = sf / (sf + sc), a = 0.24;  // fuel absorption; other absorbers 0.16
+  return { s: 0.6, c: a * (1 - p) + 0.16, f: a * p, t: 1, nu, eta: nu * p, share: a / (a + 0.16), rc: RC[name] };
+}
+let XS = GENERIC;
+
+// Transport theory for an infinite medium with a cos(B x) flux shape: each flight's kernel averages to
+// arctan(B/sigma_t)/B, so k(B) = nu sigma_f L / (1 - sigma_s L). The bare sphere's fundamental mode is sin(pi r/R')/r.
+const kernel = B => B < 1e-9 ? 1 / XS.t : Math.atan(B / XS.t) / B;
+const transportK = (B, nu) => { const L = kernel(B); return nu * XS.f * L / (1 - XS.s * L); };
+const MILNE = 0.7104;  // extrapolation distance of the exact Milne problem (pure scatterer), in mean free paths
+const diffusionK = (R, nu) => nu * XS.f / (XS.c + XS.f + (Math.PI / (R + MILNE / XS.t)) ** 2 / (3 * XS.t));  // D = 1/(3 sigma_t)
+// Critical radius: exact transport for the listed fuels; with a custom nu, where diffusion k = 1
+// shortcut: diffusion with the Milne distance is a few % off for small spheres, solve the Peierls equation if it matters
+function criticalRadius(nu) {
+  if (nu === XS.nu) return XS.rc;
+  const B2 = (nu * XS.f - XS.c - XS.f) * 3 * XS.t;
+  return B2 > 0 ? Math.PI / Math.sqrt(B2) - MILNE / XS.t : null;
+}
+
+const CAP = 2500, MIN_POP = 200, SPEED = 2, TRAIL = 7;
+const COLORS = ["#ec4647", "#f2a600", "#0aac23", "#00b894", "#338ced", "#9887ef", "#ee7fac", "#f47230"];
+const $ = id => document.getElementById(id);
+let R, nu, neutrons, W, t, born, alive, done, kList, hist, skip, paused = false;
+let yaw = 0.6, pitch = -0.35;
+
+// Generations to discard: the second mode sin(2 pi r/R')/r shrinks by k2/k1 per generation; discard until 100x smaller.
+function skipFor(R) {
+  const Rp = R + MILNE / XS.t, rho = transportK(2 * Math.PI / Rp, 1) / transportK(Math.PI / Rp, 1);
+  return Math.min(60, Math.max(10, Math.ceil(Math.log(0.01) / Math.log(rho))));
+}
+function aim(p) {  // isotropic direction in 3D: cos(theta) uniform in [-1, 1]
+  const mu = 2 * Math.random() - 1, phi = 2 * Math.PI * Math.random(), s = Math.sqrt(1 - mu * mu);
+  p.dx = s * Math.cos(phi); p.dy = s * Math.sin(phi); p.dz = mu;
+}
+const flight = () => -Math.log(1 - Math.random()) / XS.t;
+function newNeutron(x, y, z, g) {
+  born[g] = (born[g] || 0) + W;
+  alive[g] = (alive[g] || 0) + 1;
+  const p = { x, y, z, g, trail: [[x, y, z]] };  // the trail starts where the neutron was born
+  aim(p); p.d = flight();
+  return p;
+}
+function reset(opts = {}) {
+  R = opts.R ?? +$("radius").value;
+  nu = opts.nu ?? +$("nu").value;
+  const n0 = opts.n0 ?? +$("start").value;
+  W = 1; t = 0; born = []; alive = []; done = 0; kList = []; hist = []; skip = skipFor(R);
+  neutrons = [];
+  for (let i = 0; i < n0; i++) neutrons.push(newNeutron(0, 0, 0, 0));
+}
+function step(dt) {
+  const next = [], queue = neutrons;
+  for (const p of queue) p.time = dt;
+  for (let i = 0; i < queue.length; i++) {  // children join the queue and use the rest of this step
+    const p = queue[i];
+    while (true) {
+      const m = Math.min(p.time * SPEED, p.d);
+      p.x += p.dx * m; p.y += p.dy * m; p.z += p.dz * m; p.d -= m; p.time -= m / SPEED;
+      if (p.x * p.x + p.y * p.y + p.z * p.z > R * R) { alive[p.g]--; break; }  // leaked (sphere is convex)
+      if (p.d > 0) { next.push(p); break; }                                    // still in flight
+      p.trail.push([p.x, p.y, p.z]);                                           // collision point: a corner in the trail
+      if (p.trail.length > TRAIL) p.trail.shift();
+      const u = Math.random() * XS.t;
+      if (u < XS.s) { aim(p); p.d = flight(); continue; }                       // scattered
+      alive[p.g]--;
+      if (u < XS.s + XS.f) {                                                    // fission
+        const kids = Math.floor(nu) + (Math.random() < nu - Math.floor(nu) ? 1 : 0);
+        for (let j = 0; j < kids; j++) queue.push(Object.assign(newNeutron(p.x, p.y, p.z, p.g + 1), { time: p.time }));
+      }
+      break;                                                                    // captured or fissioned
+    }
+  }
+  neutrons = next;
+  t += dt;
+  if (neutrons.length > CAP) {  // Russian roulette: keep a random fraction, make each survivor count for more
+    const keep = CAP / neutrons.length;
+    neutrons = neutrons.filter(p => (Math.random() < keep) || (alive[p.g]--, false));
+    W /= keep;
+  }
+  while (done < born.length && alive[done] === 0) {  // generation g finished: k_g = born[g+1] / born[g]
+    kList.push({ k: (born[done + 1] || 0) / born[done], n: born[done] });
+    done++;
+  }
+  if (!hist.length || t - hist[hist.length - 1][0] >= 0.1) hist.push([t, neutrons.length * W]);
+}
+function measuredK() {  // as the 2D page: only settled generations of MIN_POP+ neutrons
+  const ks = kList.slice(skip).filter(e => e.n >= MIN_POP).map(e => e.k);
+  if (ks.length < 2) return null;
+  const mean = ks.reduce((a, b) => a + b, 0) / ks.length;
+  const sd = Math.sqrt(ks.reduce((a, b) => a + (b - mean) ** 2, 0) / (ks.length - 1));
+  return { mean, err: sd / Math.sqrt(ks.length), n: ks.length };
+}
+
+// ---------- drawing: orthographic view, rotated by yaw (about the vertical) then pitch ----------
+function view([x, y, z]) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const x1 = cy * x + sy * z, z1 = -sy * x + cy * z;
+  return [x1, cp * y - sp * z1, sp * y + cp * z1];  // screen x, screen y, depth (positive = towards the viewer)
+}
+function drawChamber() {
+  const cv = $("chamber"), ctx = cv.getContext("2d"), s = cv.width, c = s / 2;
+  const scale = 0.44 * s / Math.max(R, 4);
+  ctx.clearRect(0, 0, s, s);
+  // sphere: faint latitude and longitude rings, back halves dimmer
+  const ring = pts => {
+    for (const front of [false, true]) {
+      ctx.strokeStyle = front ? "rgba(239,239,239,0.35)" : "rgba(239,239,239,0.10)"; ctx.lineWidth = 1;
+      ctx.beginPath();
+      let pen = false;
+      for (const q of pts) {
+        const [X, Y, Z] = view(q);
+        if ((Z >= 0) !== front) { pen = false; continue; }
+        pen ? ctx.lineTo(c + X * scale, c + Y * scale) : ctx.moveTo(c + X * scale, c + Y * scale);
+        pen = true;
+      }
+      ctx.stroke();
+    }
+  };
+  const N = 64;
+  for (let k = 0; k < 6; k++) {
+    const a = k * Math.PI / 6;
+    ring([...Array(N + 1)].map((_, i) => { const b = 2 * Math.PI * i / N; return [R * Math.sin(b) * Math.cos(a), R * Math.cos(b), R * Math.sin(b) * Math.sin(a)]; }));
+  }
+  for (const lat of [-0.5, 0, 0.5]) {
+    const y = R * Math.sin(lat * Math.PI / 2), r = R * Math.cos(lat * Math.PI / 2);
+    ring([...Array(N + 1)].map((_, i) => { const b = 2 * Math.PI * i / N; return [r * Math.cos(b), y, r * Math.sin(b)]; }));
+  }
+  ctx.strokeStyle = "#efefef"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(c, c, R * scale, 0, 2 * Math.PI); ctx.stroke();
+  // neutrons, far ones first; nearer ones bigger and brighter
+  const list = neutrons.map(p => ({ p, v: view([p.x, p.y, p.z]) })).sort((a, b) => a.v[2] - b.v[2]);
+  for (const { p, v } of list) {
+    const near = 0.5 + 0.5 * Math.max(-1, Math.min(1, v[2] / R));
+    ctx.globalAlpha = 0.35 + 0.65 * near;
+    ctx.strokeStyle = ctx.fillStyle = COLORS[p.g % COLORS.length];
+    const pts = [...p.trail.slice(-TRAIL), [p.x, p.y, p.z]].map(view);
+    if (pts.length > 1) {
+      ctx.lineWidth = 1.2; ctx.beginPath();
+      pts.forEach(([X, Y], i) => i ? ctx.lineTo(c + X * scale, c + Y * scale) : ctx.moveTo(c + X * scale, c + Y * scale));
+      ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(c + v[0] * scale, c + v[1] * scale, 2.5 + 2.5 * near, 0, 2 * Math.PI); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#9c9c9c"; ctx.font = "16px system-ui, sans-serif"; ctx.textBaseline = "bottom";
+  ctx.fillRect(20, s - 20, scale, 3); ctx.fillText("1 cm", 20, s - 26);
+  ctx.textAlign = "right"; ctx.fillText(`R = ${+R.toFixed(4)} cm`, s - 20, s - 18); ctx.textAlign = "left";
+}
+function drawPlot() {
+  const cv = $("plot"), ctx = cv.getContext("2d"), w = cv.width, h = cv.height;
+  const L = 52, B = 30, T = 12, Rp = 12;
+  ctx.clearRect(0, 0, w, h);
+  const pts = hist.filter(([, n]) => n > 0);
+  const tMax = Math.max(10, t), tMin = Math.max(0, tMax - 30);
+  const logs = pts.map(([, n]) => Math.log10(n));
+  const lo = Math.floor(Math.min(0, ...logs)), hi = Math.ceil(Math.max(2, ...logs));
+  const X = tt => L + (tt - tMin) / (tMax - tMin) * (w - L - Rp);
+  const Y = lg => h - B - (lg - lo) / (hi - lo) * (h - B - T);
+  ctx.font = "13px system-ui, sans-serif"; ctx.fillStyle = "#9c9c9c"; ctx.strokeStyle = "#383838"; ctx.lineWidth = 1;
+  for (let e = lo; e <= hi; e++) {
+    ctx.beginPath(); ctx.moveTo(L, Y(e)); ctx.lineTo(w - Rp, Y(e)); ctx.stroke();
+    ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText("10" + toSup(e), L - 6, Y(e));
+  }
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (let s = Math.ceil(tMin / 5) * 5; s <= tMax; s += 5) ctx.fillText(s, X(s), h - B + 6);
+  ctx.textAlign = "left"; ctx.textBaseline = "top";
+  ctx.fillText("neutron count (log scale) vs time (s)", L + 6, T);
+  ctx.strokeStyle = "#338ced"; ctx.lineWidth = 2; ctx.beginPath();
+  pts.filter(([tt]) => tt >= tMin).forEach(([tt, n], i) => i ? ctx.lineTo(X(tt), Y(Math.log10(n))) : ctx.moveTo(X(tt), Y(Math.log10(n))));
+  ctx.stroke();
+}
+const toSup = e => String(e).split("").map(c => "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"["-0123456789".indexOf(c)]).join("");
+const fmt = n => n >= 1e6 ? n.toExponential(2) : Math.round(n).toLocaleString();
+function updateStats() {
+  const k = measuredK();
+  $("sTime").textContent = t.toFixed(1) + " s";
+  $("sPop").textContent = fmt(neutrons.length * W);
+  $("sGen").textContent = done;
+  $("sK").textContent = k ? `${k.mean.toFixed(3)} ± ${k.err.toFixed(3)}`
+    : !neutrons.length ? "too few neutrons to measure"
+    : `waiting (first ${skip} generations discarded, then ${MIN_POP}+ neutrons per generation)`;
+  $("sKd").textContent = diffusionK(R, nu).toFixed(3);
+  $("sKinf").textContent = (nu * XS.f / (XS.c + XS.f)).toFixed(3);
+  $("status").textContent = !neutrons.length ? "Chain reaction died out"
+    : !k ? "Measuring k…"
+    : k.mean - 2 * k.err > 1 ? "Supercritical: population grows"
+    : k.mean + 2 * k.err < 1 ? "Subcritical: population dies out"
+    : "About critical (k ≈ 1)";
+}
+
+// ---------- controls & loop ----------
+for (const [id, unit] of [["radius", " cm"], ["nu", ""], ["start", ""], ["speed", "×"]]) {
+  const show = () => $(id + "Out").textContent = $(id).value + unit;
+  $(id).addEventListener("input", show); show();
+  if (id !== "speed") $(id).addEventListener("input", () => { reset(); updateStats(); });
+}
+function showFuel() {
+  const f = $("fuel").value;
+  $("fuelNote").textContent = f === "generic" ? "The project's default numbers, close to uranium-235."
+    : f === "bench" ? "A one-speed test problem with an exact published answer: critical at radius 2.4248 mean free paths (7.43 cm in the original units)."
+    : f === "custom" ? "ν comes from the slider; the other numbers stay those of the last fuel chosen."
+    : `η = ${XS.eta.toFixed(2)} neutrons released per neutron the fuel absorbs. The fuel makes ${Math.round(100 * XS.share)}% of all absorptions.`;
+}
+function chooseFuel() {
+  if ($("fuel").value !== "custom") {
+    XS = fuelXS($("fuel").value);
+    $("nu").value = XS.nu; $("nuOut").textContent = $("nu").value;
+  }
+  showFuel(); reset(); updateStats();
+}
+$("fuel").addEventListener("change", chooseFuel);
+$("nu").addEventListener("input", () => { if ($("fuel").value !== "custom") { $("fuel").value = "custom"; showFuel(); } });
+$("critical").onclick = () => {
+  const rc = criticalRadius(+$("nu").value);
+  if (rc === null || rc > 12) { $("status").textContent = "No critical radius on this slider: k∞ is too low"; return; }
+  $("radius").value = rc.toFixed(2);
+  $("radius").dispatchEvent(new Event("input"));
+  reset({ R: rc }); updateStats();  // the exact radius, not the slider's rounding
+  $("radiusOut").textContent = rc.toFixed(4) + " cm";
+};
+$("restart").onclick = () => { reset(); updateStats(); };
+$("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Play" : "Pause"; };
+let drag = null;
+$("chamber").addEventListener("pointerdown", e => { drag = [e.clientX, e.clientY]; $("chamber").setPointerCapture(e.pointerId); });
+$("chamber").addEventListener("pointermove", e => {
+  if (!drag) return;
+  yaw += (e.clientX - drag[0]) * 0.01;
+  pitch = Math.max(-1.5, Math.min(1.5, pitch + (e.clientY - drag[1]) * 0.01));
+  drag = [e.clientX, e.clientY];
+});
+$("chamber").addEventListener("pointerup", () => drag = null);
+
+let last = performance.now();
+function frame(now) {
+  const real = Math.min(0.05, (now - last) / 1000), dt = real * +$("speed").value;
+  last = now;
+  if (!paused && neutrons.length) step(dt);
+  if ($("spin").checked && !drag) yaw += 0.15 * real;
+  drawChamber(); drawPlot(); updateStats();
+  requestAnimationFrame(frame);
+}
+showFuel(); reset(); updateStats();
+requestAnimationFrame(frame);
+window.sim = { reset, step, measuredK, diffusionK, transportK, criticalRadius, skipFor,
+  setFuel: f => { $("fuel").value = f; chooseFuel(); }, get state() { return { t, n: neutrons.length, W, done, skip, R, nu }; } };
+</script>
+</body>
+</html>
