@@ -7,7 +7,7 @@
 4. k against disk radius for the one-speed, two-group and continuous models, critical radii, and the two-group
    transport formula with a fitted extrapolation distance.
 
-Run: python energy_models.py   (about 2 min; needs results/k_vs_radius.csv)
+Run: python energy_models.py   (about 40 s; needs results/k_vs_radius.csv)
     -> results/energy_models.png and results/energy_models.csv
 """
 from pathlib import Path

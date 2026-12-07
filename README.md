@@ -6,6 +6,19 @@ How big must a disk of fuel be before a neutron chain reaction sustains itself? 
 
 ![k vs radius](results/k_vs_radius.png)
 
+## Key results
+
+| Question | Answer | Details |
+|---|---|---|
+| Critical radius of the bare disk (one speed) | **4.484 ± 0.008** mean free paths | [Results](#results) |
+| Does the code reproduce exact answers? | Yes: k∞ = 1.2499 ± 0.0004 against 1.25, and every other exact check | [Validation](#validation) |
+| How good is diffusion theory? | 20% too large a radius with the flux zero at the edge; within 0.004 in k once an extrapolation distance d = 0.87 is fitted | [Results](#results) |
+| Are the error bars honest? | Within 1–2% of the true run-to-run spread | [Results](#results) |
+| Which fuel needs the smallest disk? | U-233 at equal absorption rate; Pu-239 (half the radius) at equal atoms. η decides, not ν | [Comparing three fissile fuels](#results) |
+| How much does a reflector save? | A 5 cm water ring cuts the fuel needed to 15%; graphite and heavy water need tens of cm | [Reflector materials](#results) |
+| What changes when neutrons are born fast? | k∞ drops from 1.25 to 1.133 and the critical disk is 10× wider (44 cm), because neutrons travel about 15 cm while slowing down | [Neutron energy](#neutron-energy-born-fast-then-slow) |
+| Does the browser animation agree with Python? | Yes, within about 2σ in every mode checked | [Interactive visualisation](#interactive-visualisation) |
+
 ## Project topic
 
 **Topic:** the criticality of a neutron chain reaction, computed with Monte Carlo neutron transport. This is a final project for a computational methods course.
@@ -29,7 +42,7 @@ How big must a disk of fuel be before a neutron chain reaction sustains itself? 
   | Σs | 0.6 | Scattering, mostly off U-238 and the surrounding material. It only changes the neutron's direction. |
 
   Pure U-235 fissions on about 86% of the slow neutrons it absorbs; the other 14% are captured. Here only 50% of absorptions are fissions, because every other absorber in the fuel is lumped into Σc. The result is k∞ = 1.25: comfortably above 1, the way fresh reactor fuel is, but far below pure U-235 metal.
-- **What the numbers are not.** They are illustrative, not measured nuclear data. Real cross sections change enormously with neutron speed, and the one-group model averages that away. A real reactor is also a lattice of fuel rods in coolant, not a uniform disk. So lengths are given in mean free paths rather than centimetres, and the critical radius is not the size of any real reactor. What carries over is the method and the physics of the balance between production and leakage.
+- **What the numbers are not.** They are illustrative, not measured nuclear data. Real cross sections change enormously with neutron speed, and the one-group model averages that away. A real reactor is also a lattice of fuel rods in coolant, not a uniform disk. So lengths are given in mean free paths rather than centimetres, and the critical radius is not the size of any real reactor. (The reflector-material and neutron-energy sections, and the animation, need real lengths for water or graphite, so they take one mean free path of this fuel as 1 cm.) What carries over is the method and the physics of the balance between production and leakage.
 
 **Where the idea came from.** It started from a popular animation of a circular chamber, where one ball splits into more balls, generation after generation, until the chamber fills. That is a chain reaction drawn as a picture. This project puts real physics behind the picture: random flight distances, three possible collision outcomes, and leakage through the edge.
 
@@ -304,14 +317,14 @@ What slowing down changes:
 | Radius (cm) | Continuous | Two groups | Difference |
 |---|---|---|---|
 | 10 | 0.3959 ± 0.0004 | 0.4541 ± 0.0010 | −15% |
-| 20 | 0.7415 ± 0.0009 | 0.7475 ± 0.0015 | −0.8% (3.4σ) |
+| 20 | 0.7415 ± 0.0009 | 0.7475 ± 0.0015 | −0.8% (−3.4σ) |
 | 30 | 0.8978 ± 0.0018 | 0.8975 ± 0.0017 | 0.1σ |
 | 44 | 0.9996 ± 0.0023 | 0.9957 ± 0.0013 | 1.5σ |
 | 48 | 1.0167 ± 0.0017 | 1.0171 ± 0.0016 | −0.2σ |
 | 70 | 1.0717 ± 0.0014 | 1.0726 ± 0.0014 | −0.4σ |
 | 100 | 1.0998 ± 0.0017 | 1.1000 ± 0.0015 | −0.1σ |
 
-- **Two groups are good near critical and fail in small disks.** From 30 cm up the two models agree within errors (mixed signs, largest 2.4σ). Below, two groups overestimate k: by 15% at 10 cm, and by 0.7% at 20 cm (rechecked with 6 independent runs of each: 6σ). Two groups match only the mean squared slowing-down distance. The real distribution has a long tail from neutrons that fly 11 cm at a time while still at MeV energies, and in a small disk that tail leaks.
+- **Two groups are good near critical and fail in small disks.** From 30 cm up the two models agree: the differences have mixed signs and are mostly under 2σ, the largest 2.9σ at 56 cm out of nine radii (all twelve are in `results/energy_models.csv`). Below, two groups overestimate k: by 15% at 10 cm, and by 0.7% at 20 cm (rechecked with 6 independent runs of each: 6σ). Two groups match only the mean squared slowing-down distance. The real distribution has a long tail from neutrons that fly 11 cm at a time while still at MeV energies, and in a small disk that tail leaks.
 - **The two-group transport formula** (like `transport_k`, with each group's collision factor) needs a fitted extrapolation distance too: 4.47 ± 0.06 cm, which is 0.70 fast mean free paths, close to the one-speed 0.76. It then gives a critical radius of 44.8 cm, against 44.7 ± 0.2 by two-group Monte Carlo. As for one speed, one extrapolation distance cannot fit the smallest disk, so the fit uses R ≥ 20.
 
 ![energy models](results/energy_models.png)
@@ -398,7 +411,7 @@ python sweep_radius.py     # main result, about 4 s
 python fit_extrapolation.py  # needs the sweep's CSV, under 1 s
 python generations.py      # about 5 s
 python error_vs_n.py       # about 50 s
-python error_check.py      # about 3.5 min
+python error_check.py      # about 3 min
 python compare_fuels.py    # about 40 s
 python settling.py         # needs the sweep's CSV, about 25 s
 python fuel_threshold.py   # needs the sweep's CSV, about 15 s
@@ -408,7 +421,7 @@ python reflector_materials.py  # about 2 min, uses all cores
 python energy_models.py    # needs the sweep's CSV, about 40 s
 ```
 
-The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_vs_radius.png`. The other scripts write `results/extrapolation_fit.png`, `results/k_per_generation.png`, `results/error_vs_n.png` (+ `.csv`), `results/error_check.png`, `results/fuel_comparison.png` (+ `.csv`), `results/settling.png`, `results/fuel_threshold.png`, `results/growth.png`, `results/reflector.png` (+ `.csv`), `results/reflector_materials.png` (+ `.csv`) and `results/energy_models.png` (+ `.csv`). Every run is seeded, so it reproduces exactly.
+The sweep prints the table and writes `results/k_vs_radius.csv` and `results/k_vs_radius.png`. The other scripts write `results/extrapolation_fit.png`, `results/k_per_generation.png`, `results/error_vs_n.png` (+ `.csv`), `results/error_check.png`, `results/fuel_comparison.png` (+ `.csv`), `results/settling.png`, `results/fuel_threshold.png`, `results/growth.png`, `results/reflector.png` (+ `.csv`), `results/reflector_materials.png` (+ `.csv`) and `results/energy_models.png` (+ `.csv`). Every run is seeded, so it reproduces exactly: a fresh clone in a new virtual environment (numpy 2.5, scipy 1.18, matplotlib 3.11) regenerated every CSV in `results/` byte for byte, and the tests pass (checked 2026-12-07).
 
 ## Quality check: what could skew the data
 

@@ -30,7 +30,7 @@ Monte Carlo neutron chain reaction in a 2D disk of fuel. A computational methods
 - Reflector materials (about 2 min, all cores): `python reflector_materials.py`
 - Energy models (about 40 s, reads the sweep's CSV): `python energy_models.py`
 - Error vs N (about 50 s, rerun only if `k_eff` changes): `python error_vs_n.py`
-- Error-bar check (about 3.5 min, ask before running): `python error_check.py`
+- Error-bar check (about 3 min, ask before running): `python error_check.py`
 
 ## Conventions
 - Lengths are in mean free paths (default sigma_t = 1). Reflector materials and energy models read them as cm, taking the fuel's mean free path as 1 cm. The geometry is 2D, so diffusion uses D = 1/(2 sigma_t), not 1/(3 sigma_t), and slowing down uses the 2D kinematics (xi = 2 ln((A+1)/A)).
